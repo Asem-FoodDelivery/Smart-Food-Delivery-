@@ -1,0 +1,67 @@
+@startuml
+skinparam classAttributeIconSize 0
+
+package org.example {
+    class App {
+        +main(args: String[]): void
+        -displayCatalog(catalogService: RestaurantCatalogService): void
+    }
+}
+
+package org.example.domain {
+    class User {
+        +{static} CUSTOMER: String
+        +{static} MANAGER: String
+        -username: String
+        -password: String
+        -role: String
+        +User(username: String, password: String, role: String)
+        +getUsername(): String
+        +getPassword(): String
+        +getRole(): String
+    }
+
+    class Restaurant {
+        -name: String
+        -open: boolean
+        -menuItems: List<MenuItem>
+        +Restaurant(name: String, open: boolean)
+        +Restaurant(name: String, open: boolean, menuItems: List<MenuItem>)
+        +getName(): String
+        +isOpen(): boolean
+        +getMenuItems(): List<MenuItem>
+    }
+
+    class MenuItem {
+        -name: String
+        -price: BigDecimal
+        -available: boolean
+        +MenuItem(name: String, price: BigDecimal, available: boolean)
+        +getName(): String
+        +getPrice(): BigDecimal
+        +isAvailable(): boolean
+    }
+}
+
+package org.example.Service {
+    class AuthenticationService {
+        -users: List<User>
+        +AuthenticationService(users: List<User>)
+        +login(username: String, password: String): User
+    }
+
+    class RestaurantCatalogService {
+        -restaurants: List<Restaurant>
+        +RestaurantCatalogService(restaurants: List<Restaurant>)
+        +getOpenRestaurants(): List<Restaurant>
+        +getAvailableMenuItems(restaurant: Restaurant): List<MenuItem>
+    }
+}
+
+Restaurant "1" *-- "0..*" MenuItem : menu
+AuthenticationService --> "0..*" User : authenticates
+RestaurantCatalogService --> "0..*" Restaurant : filters
+App ..> AuthenticationService : uses
+App ..> RestaurantCatalogService : uses
+
+@enduml
