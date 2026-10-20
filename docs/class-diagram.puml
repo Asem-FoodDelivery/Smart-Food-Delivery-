@@ -5,6 +5,8 @@ package org.example {
     class App {
         +main(args: String[]): void
         -displayCatalog(catalogService: RestaurantCatalogService): void
+        -placeOrderFromConsole(scanner: Scanner, customer: User, catalogService: RestaurantCatalogService): void
+        -readNumber(scanner: Scanner): int
     }
 }
 
@@ -25,11 +27,16 @@ package org.example.domain {
         -name: String
         -open: boolean
         -menuItems: List<MenuItem>
+        -deliveryZone: String
+        -minimumOrderValue: BigDecimal
         +Restaurant(name: String, open: boolean)
         +Restaurant(name: String, open: boolean, menuItems: List<MenuItem>)
+        +Restaurant(name: String, open: boolean, menuItems: List<MenuItem>, deliveryZone: String, minimumOrderValue: BigDecimal)
         +getName(): String
         +isOpen(): boolean
         +getMenuItems(): List<MenuItem>
+        +getDeliveryZone(): String
+        +getMinimumOrderValue(): BigDecimal
     }
 
     class MenuItem {
@@ -40,6 +47,43 @@ package org.example.domain {
         +getName(): String
         +getPrice(): BigDecimal
         +isAvailable(): boolean
+    }
+
+    class DeliveryAddress {
+        -street: String
+        -zone: String
+        +DeliveryAddress(street: String, zone: String)
+        +getStreet(): String
+        +getZone(): String
+    }
+
+    class OrderItem {
+        -menuItem: MenuItem
+        -quantity: int
+        +OrderItem(menuItem: MenuItem, quantity: int)
+        +getMenuItem(): MenuItem
+        +getQuantity(): int
+        +getSubtotal(): BigDecimal
+    }
+
+    class Order {
+        +{static} PENDING: String
+        +{static} CANCELLED: String
+        +{static} PREPARING: String
+        -customer: User
+        -restaurant: Restaurant
+        -deliveryAddress: DeliveryAddress
+        -items: List<OrderItem>
+        -status: String
+        +Order(customer: User, restaurant: Restaurant, deliveryAddress: DeliveryAddress, items: List<OrderItem>)
+        +getCustomer(): User
+        +getRestaurant(): Restaurant
+        +getDeliveryAddress(): DeliveryAddress
+        +getItems(): List<OrderItem>
+        +getStatus(): String
+        +markPreparing(): void
+        +markCancelled(): void
+        +getTotal(): BigDecimal
     }
 }
 
@@ -56,12 +100,25 @@ package org.example.Service {
         +getOpenRestaurants(): List<Restaurant>
         +getAvailableMenuItems(restaurant: Restaurant): List<MenuItem>
     }
+
+    class OrderService {
+        +placeOrder(customer: User, restaurant: Restaurant, deliveryAddress: DeliveryAddress, items: List<OrderItem>): Order
+        +cancelOrder(order: Order): void
+        +startPreparing(order: Order): void
+    }
 }
 
 Restaurant "1" *-- "0..*" MenuItem : menu
+Order "1" *-- "1..*" OrderItem : contains
+OrderItem --> "1" MenuItem : refers to
+Order --> "1" User : customer
+Order --> "1" Restaurant : placed at
+Order --> "1" DeliveryAddress : delivered to
 AuthenticationService --> "0..*" User : authenticates
 RestaurantCatalogService --> "0..*" Restaurant : filters
+OrderService ..> Order : creates and manages
 App ..> AuthenticationService : uses
 App ..> RestaurantCatalogService : uses
+App ..> OrderService : uses
 
 @enduml
