@@ -4,8 +4,12 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Scanner;
 import org.example.Service.AuthenticationService;
+import org.example.Service.OrderService;
 import org.example.Service.RestaurantCatalogService;
+import org.example.domain.DeliveryAddress;
 import org.example.domain.MenuItem;
+import org.example.domain.Order;
+import org.example.domain.OrderItem;
 import org.example.domain.Restaurant;
 import org.example.domain.User;
 
@@ -40,6 +44,9 @@ public class App {
                 User loggedInUser = authenticationService.login(username, password);
                 System.out.println("Login successful. Role: " + loggedInUser.getRole());
                 displayCatalog(catalogService);
+                if (User.CUSTOMER.equals(loggedInUser.getRole())) {
+                    placeOrderFromConsole(scanner, loggedInUser, catalogService);
+                }
             } catch (IllegalArgumentException exception) {
                 System.out.println("Login failed: " + exception.getMessage());
             }
@@ -50,13 +57,80 @@ public class App {
         List<Restaurant> openRestaurants = catalogService.getOpenRestaurants();
 
         System.out.println("\nAvailable restaurants:");
-        for (Restaurant restaurant : openRestaurants) {
-            System.out.println("- " + restaurant.getName());
+        for (int index = 0; index < openRestaurants.size(); index++) {
+            Restaurant restaurant = openRestaurants.get(index);
+            System.out.println((index + 1) + ". " + restaurant.getName());
 
             List<MenuItem> availableItems = catalogService.getAvailableMenuItems(restaurant);
             for (MenuItem item : availableItems) {
                 System.out.println("  " + item.getName() + " - $" + item.getPrice());
             }
+        }
+    }
+
+    private static void placeOrderFromConsole(
+            Scanner scanner,
+            User customer,
+            RestaurantCatalogService catalogService
+    ) {
+        List<Restaurant> restaurants = catalogService.getOpenRestaurants();
+        System.out.print("\nEnter restaurant number to order from (0 to skip): ");
+        int restaurantChoice = readNumber(scanner);
+        if (restaurantChoice == 0) {
+            return;
+        }
+        if (restaurantChoice < 1 || restaurantChoice > restaurants.size()) {
+            System.out.println("Invalid restaurant choice.");
+            return;
+        }
+
+        Restaurant restaurant = restaurants.get(restaurantChoice - 1);
+        List<MenuItem> availableItems = catalogService.getAvailableMenuItems(restaurant);
+        System.out.println("Available items at " + restaurant.getName() + ":");
+        for (int index = 0; index < availableItems.size(); index++) {
+            MenuItem item = availableItems.get(index);
+            System.out.println((index + 1) + ". " + item.getName() + " - $" + item.getPrice());
+        }
+
+        System.out.print("Enter menu item number: ");
+        int itemChoice = readNumber(scanner);
+        if (itemChoice < 1 || itemChoice > availableItems.size()) {
+            System.out.println("Invalid menu item choice.");
+            return;
+        }
+
+        System.out.print("Enter quantity: ");
+        int quantity = readNumber(scanner);
+        System.out.print("Enter delivery street: ");
+        String street = scanner.nextLine();
+        System.out.print("Enter delivery zone (" + restaurant.getDeliveryZone() + "): ");
+        String zone = scanner.nextLine();
+
+        OrderService orderService = new OrderService();
+        try {
+            Order order = orderService.placeOrder(
+                    customer,
+                    restaurant,
+                    new DeliveryAddress(street, zone),
+                    List.of(new OrderItem(availableItems.get(itemChoice - 1), quantity))
+            );
+            System.out.println("Order placed. Status: " + order.getStatus());
+            System.out.println("Order total: $" + order.getTotal());
+            System.out.print("Cancel this pending order? (y/n): ");
+            if (scanner.nextLine().trim().equalsIgnoreCase("y")) {
+                orderService.cancelOrder(order);
+                System.out.println("Order status: " + order.getStatus());
+            }
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            System.out.println("Could not complete order: " + exception.getMessage());
+        }
+    }
+
+    private static int readNumber(Scanner scanner) {
+        try {
+            return Integer.parseInt(scanner.nextLine().trim());
+        } catch (NumberFormatException exception) {
+            return -1;
         }
     }
 }
