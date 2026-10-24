@@ -6,19 +6,28 @@ import java.util.Scanner;
 import org.example.Service.AuthenticationService;
 import org.example.Service.DeliveryService;
 import org.example.Service.OrderService;
+import org.example.Service.PricingService;
 import org.example.Service.RestaurantCatalogService;
+import org.example.Service.SystemTimeService;
 import org.example.domain.DeliveryAddress;
 import org.example.domain.DeliveryDriver;
 import org.example.domain.MenuItem;
 import org.example.domain.Order;
 import org.example.domain.OrderItem;
+import org.example.domain.Payment;
 import org.example.domain.Restaurant;
 import org.example.domain.User;
 import org.example.notification.ConsoleNotificationService;
 import org.example.notification.NotificationService;
 import org.example.strategy.DriverSelectionStrategy;
+import org.example.strategy.ExpressDeliveryPricingStrategy;
 import org.example.strategy.FastestDriverStrategy;
 import org.example.strategy.NearestDriverStrategy;
+import org.example.strategy.NormalPricingStrategy;
+import org.example.strategy.PeakHourPricingStrategy;
+import org.example.strategy.PercentageDiscountStrategy;
+import org.example.strategy.PricingStrategy;
+import org.example.strategy.PromotionalPricingStrategy;
 
 public class App {
     public static void main(String[] args) {
@@ -118,6 +127,8 @@ public class App {
         String street = scanner.nextLine();
         System.out.print("Enter delivery zone (" + restaurant.getDeliveryZone() + "): ");
         String zone = scanner.nextLine();
+        System.out.print("Enter delivery distance in km: ");
+        double distanceKm = readDecimal(scanner);
 
         NotificationService notificationService = new ConsoleNotificationService();
         OrderService orderService = new OrderService(notificationService);
@@ -125,11 +136,16 @@ public class App {
             Order order = orderService.placeOrder(
                     customer,
                     restaurant,
-                    new DeliveryAddress(street, zone),
+                    new DeliveryAddress(street, zone, distanceKm),
                     List.of(new OrderItem(availableItems.get(itemChoice - 1), quantity))
             );
             System.out.println("Order placed. Status: " + order.getStatus());
-            System.out.println("Order total: $" + order.getTotal());
+
+            PricingStrategy pricingStrategy = selectPricingStrategy(scanner);
+            PricingService pricingService = new PricingService(pricingStrategy);
+            pricingService.calculateFinalBill(order);
+            System.out.println(pricingService.formatBillSummary(order));
+
             System.out.print("Cancel this pending order? (y/n): ");
             if (scanner.nextLine().trim().equalsIgnoreCase("y")) {
                 orderService.cancelOrder(order);
@@ -137,24 +153,43 @@ public class App {
                 return;
             }
 
-            orderService.startPreparing(order);
+            System.out.print("Enter cash amount tendered ($" + order.getFinalBill() + " due): ");
+            BigDecimal tendered = new BigDecimal(String.valueOf(readDecimal(scanner)));
+            Payment payment = orderService.payOrder(order, Payment.CASH, tendered);
+            System.out.println("Payment status: " + payment.getStatus()
+                    + " | Change: $" + payment.getChangeAmount());
+
+            orderService.updateOrderStatus(order, Order.CONFIRMED);
+            orderService.updateOrderStatus(order, Order.PREPARING);
+            orderService.updateOrderStatus(order, Order.READY);
+
             System.out.print("Select driver strategy (1 = Nearest, 2 = Fastest): ");
             int strategyChoice = readNumber(scanner);
-            DriverSelectionStrategy strategy = (strategyChoice == 2)
+            DriverSelectionStrategy driverStrategy = (strategyChoice == 2)
                     ? new FastestDriverStrategy()
                     : new NearestDriverStrategy();
 
-            DeliveryService deliveryService = new DeliveryService(drivers, strategy, notificationService);
+            DeliveryService deliveryService = new DeliveryService(drivers, driverStrategy, notificationService);
             DeliveryDriver assignedDriver = deliveryService.assignDriver(order);
-            System.out.println("Assigned driver: " + assignedDriver.getName()
-                    + " (Status: " + assignedDriver.getStatus() + ")");
+            System.out.println("Assigned driver: " + assignedDriver.getName());
 
-            deliveryService.markOutForDelivery(order);
-            deliveryService.markDelivered(order);
+            orderService.updateOrderStatus(order, Order.OUT_FOR_DELIVERY);
+            orderService.updateOrderStatus(order, Order.DELIVERED);
             System.out.println("Final order status: " + order.getStatus());
         } catch (IllegalArgumentException | IllegalStateException exception) {
             System.out.println("Could not complete order: " + exception.getMessage());
         }
+    }
+
+    private static PricingStrategy selectPricingStrategy(Scanner scanner) {
+        System.out.print("Select pricing (1 = Normal, 2 = Peak-Hour, 3 = Express, 4 = Promo 10% off): ");
+        int choice = readNumber(scanner);
+        return switch (choice) {
+            case 2 -> new PeakHourPricingStrategy(new SystemTimeService(), new BigDecimal("1.20"));
+            case 3 -> new ExpressDeliveryPricingStrategy();
+            case 4 -> new PromotionalPricingStrategy(new PercentageDiscountStrategy(new BigDecimal("10")));
+            default -> new NormalPricingStrategy();
+        };
     }
 
     private static int readNumber(Scanner scanner) {
@@ -162,6 +197,14 @@ public class App {
             return Integer.parseInt(scanner.nextLine().trim());
         } catch (NumberFormatException exception) {
             return -1;
+        }
+    }
+
+    private static double readDecimal(Scanner scanner) {
+        try {
+            return Double.parseDouble(scanner.nextLine().trim());
+        } catch (NumberFormatException exception) {
+            return 0.0;
         }
     }
 }

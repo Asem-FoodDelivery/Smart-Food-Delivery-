@@ -1,11 +1,13 @@
 package org.example.Service;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import org.example.domain.DeliveryAddress;
 import org.example.domain.MenuItem;
 import org.example.domain.Order;
 import org.example.domain.OrderItem;
+import org.example.domain.Payment;
 import org.example.domain.Restaurant;
 import org.example.domain.User;
 import org.example.notification.CustomerNotificationObserver;
@@ -18,17 +20,30 @@ import org.example.repository.OrderRepository;
 
 public class OrderService {
     private final OrderRepository orderRepository;
+    private PaymentService paymentService;
     private final List<OrderObserver> observers = new ArrayList<>();
 
     public OrderService() {
-        this(new InMemoryOrderRepository());
+        this(new InMemoryOrderRepository(), new CashPaymentService());
     }
 
     public OrderService(OrderRepository orderRepository) {
+        this(orderRepository, new CashPaymentService());
+    }
+
+    public OrderService(PaymentService paymentService) {
+        this(new InMemoryOrderRepository(), paymentService);
+    }
+
+    public OrderService(OrderRepository orderRepository, PaymentService paymentService) {
         if (orderRepository == null) {
             throw new IllegalArgumentException("Order repository is required");
         }
+        if (paymentService == null) {
+            throw new IllegalArgumentException("Payment service is required");
+        }
         this.orderRepository = orderRepository;
+        this.paymentService = paymentService;
     }
 
     public OrderService(NotificationService notificationService) {
@@ -36,13 +51,20 @@ public class OrderService {
     }
 
     public OrderService(OrderRepository orderRepository, NotificationService notificationService) {
-        this(orderRepository);
+        this(orderRepository, new CashPaymentService());
         if (notificationService == null) {
             throw new IllegalArgumentException("Notification service is required");
         }
         addObserver(new CustomerNotificationObserver(notificationService));
         addObserver(new RestaurantNotificationObserver(notificationService));
         addObserver(new DriverNotificationObserver(notificationService));
+    }
+
+    public void setPaymentService(PaymentService paymentService) {
+        if (paymentService == null) {
+            throw new IllegalArgumentException("Payment service is required");
+        }
+        this.paymentService = paymentService;
     }
 
     public void addObserver(OrderObserver observer) {
@@ -58,6 +80,21 @@ public class OrderService {
 
     public OrderRepository getOrderRepository() {
         return orderRepository;
+    }
+
+    public void updateOrderStatus(Order order, String newStatus) {
+        if (order == null) {
+            throw new IllegalArgumentException("Order is required");
+        }
+        order.transitionTo(newStatus);
+        notifyObservers(order, OrderObserver.EVENT_STATUS_CHANGED);
+    }
+
+    public Payment payOrder(Order order, String method, BigDecimal amountTendered) {
+        if (order == null) {
+            throw new IllegalArgumentException("Order is required");
+        }
+        return paymentService.processPayment(order, method, amountTendered);
     }
 
     public void cancelOrder(Order order) {
