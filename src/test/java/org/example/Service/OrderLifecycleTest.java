@@ -13,8 +13,6 @@ import org.example.domain.User;
 import org.example.notification.NotificationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -77,16 +75,16 @@ class OrderLifecycleTest {
         verify(notificationService).sendNotification("customer1", "Your order has been delivered");
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {Order.PREPARING, Order.READY, Order.OUT_FOR_DELIVERY, Order.DELIVERED, "UNKNOWN"})
-    void rejectsInvalidTransitionsFromPending(String invalidTarget) {
+    @Test
+    void rejectsInvalidTransitionsFromPending() {
         OrderService orderService = new OrderService();
         Order order = placeOrder(orderService);
 
-        assertThrows(
-                IllegalStateException.class,
-                () -> orderService.updateOrderStatus(order, invalidTarget)
-        );
+        assertThrows(IllegalStateException.class, () -> orderService.updateOrderStatus(order, Order.PREPARING));
+        assertThrows(IllegalStateException.class, () -> orderService.updateOrderStatus(order, Order.READY));
+        assertThrows(IllegalStateException.class, () -> orderService.updateOrderStatus(order, Order.OUT_FOR_DELIVERY));
+        assertThrows(IllegalStateException.class, () -> orderService.updateOrderStatus(order, Order.DELIVERED));
+        assertThrows(IllegalStateException.class, () -> orderService.updateOrderStatus(order, "UNKNOWN"));
         assertEquals(Order.PENDING, order.getStatus());
     }
 

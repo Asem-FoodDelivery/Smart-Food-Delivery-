@@ -61,7 +61,8 @@ public class PricingService {
         BigDecimal deliveryFee = calculateDeliveryFee(order);
         BigDecimal itemsSubtotal = order.getTotal();
 
-        if (pricingStrategy instanceof PromotionalPricingStrategy promotionalStrategy) {
+        if (pricingStrategy instanceof PromotionalPricingStrategy) {
+            PromotionalPricingStrategy promotionalStrategy = (PromotionalPricingStrategy) pricingStrategy;
             order.setDiscountAmount(
                     promotionalStrategy.calculateDiscountAmount(itemsSubtotal, deliveryFee)
             );

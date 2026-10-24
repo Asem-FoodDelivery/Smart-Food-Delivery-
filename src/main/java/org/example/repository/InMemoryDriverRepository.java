@@ -2,7 +2,6 @@ package org.example.repository;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 import org.example.domain.DeliveryDriver;
 
 public class InMemoryDriverRepository implements DriverRepository {
@@ -36,8 +35,14 @@ public class InMemoryDriverRepository implements DriverRepository {
 
     @Override
     public List<DeliveryDriver> findAvailableDrivers() {
-        return drivers.stream()
-                .filter(DeliveryDriver::isAvailable)
-                .collect(Collectors.toList());
+        List<DeliveryDriver> availableDrivers = new ArrayList<>();
+
+        for (DeliveryDriver driver : drivers) {
+            if (driver.isAvailable()) {
+                availableDrivers.add(driver);
+            }
+        }
+
+        return availableDrivers;
     }
 }

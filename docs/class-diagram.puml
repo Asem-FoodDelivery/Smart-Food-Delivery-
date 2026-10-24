@@ -20,6 +20,7 @@ package org.example.domain {
         -username: String
         -password: String
         -role: String
+        +User(username: String, password: String, role: String)
         +getUsername(): String
         +getPassword(): String
         +getRole(): String
@@ -31,6 +32,9 @@ package org.example.domain {
         -menuItems: List<MenuItem>
         -deliveryZone: String
         -minimumOrderValue: BigDecimal
+        +Restaurant(name: String, open: boolean)
+        +Restaurant(name: String, open: boolean, menuItems: List<MenuItem>)
+        +Restaurant(name: String, open: boolean, menuItems: List<MenuItem>, deliveryZone: String, minimumOrderValue: BigDecimal)
         +getName(): String
         +isOpen(): boolean
         +getMenuItems(): List<MenuItem>
@@ -42,6 +46,7 @@ package org.example.domain {
         -name: String
         -price: BigDecimal
         -available: boolean
+        +MenuItem(name: String, price: BigDecimal, available: boolean)
         +getName(): String
         +getPrice(): BigDecimal
         +isAvailable(): boolean
@@ -51,6 +56,8 @@ package org.example.domain {
         -street: String
         -zone: String
         -distanceKm: double
+        +DeliveryAddress(street: String, zone: String)
+        +DeliveryAddress(street: String, zone: String, distanceKm: double)
         +getStreet(): String
         +getZone(): String
         +getDistanceKm(): double
@@ -59,6 +66,7 @@ package org.example.domain {
     class OrderItem {
         -menuItem: MenuItem
         -quantity: int
+        +OrderItem(menuItem: MenuItem, quantity: int)
         +getMenuItem(): MenuItem
         +getQuantity(): int
         +getSubtotal(): BigDecimal
@@ -84,11 +92,6 @@ package org.example.domain {
     class DeliveryDriver {
         +{static} AVAILABLE: String
         +{static} BUSY: String
-        +{static} VEHICLE_GENERIC: String
-        +{static} VEHICLE_BICYCLE: String
-        +{static} VEHICLE_MOTORCYCLE: String
-        +{static} VEHICLE_CAR: String
-        +{static} VEHICLE_ELECTRIC: String
         -name: String
         -distanceToRestaurantKm: double
         -averageSpeedKmh: double
@@ -144,9 +147,6 @@ package org.example.domain {
         +{static} OUT_FOR_DELIVERY: String
         +{static} DELIVERED: String
         +{static} CANCELLED: String
-        +{static} TYPE_STANDARD: String
-        +{static} TYPE_EXPRESS: String
-        +{static} TYPE_SCHEDULED: String
         -customer: User
         -restaurant: Restaurant
         -deliveryAddress: DeliveryAddress
@@ -197,14 +197,24 @@ package org.example.repository {
         +findAll(): List<Order>
         +findByCustomer(customer: User): List<Order>
     }
-    class InMemoryOrderRepository implements OrderRepository
+    class InMemoryOrderRepository implements OrderRepository {
+        -orders: List<Order>
+        +save(order: Order): void
+        +findAll(): List<Order>
+        +findByCustomer(customer: User): List<Order>
+    }
 
     interface DriverRepository {
         +save(driver: DeliveryDriver): void
         +findAll(): List<DeliveryDriver>
         +findAvailableDrivers(): List<DeliveryDriver>
     }
-    class InMemoryDriverRepository implements DriverRepository
+    class InMemoryDriverRepository implements DriverRepository {
+        -drivers: List<DeliveryDriver>
+        +save(driver: DeliveryDriver): void
+        +findAll(): List<DeliveryDriver>
+        +findAvailableDrivers(): List<DeliveryDriver>
+    }
 }
 
 package org.example.strategy {
@@ -244,9 +254,15 @@ package org.example.notification {
     interface OrderObserver {
         +onOrderEvent(order: Order, eventType: String): void
     }
-    class CustomerNotificationObserver implements OrderObserver
-    class RestaurantNotificationObserver implements OrderObserver
-    class DriverNotificationObserver implements OrderObserver
+    class CustomerNotificationObserver implements OrderObserver {
+        -notificationService: NotificationService
+    }
+    class RestaurantNotificationObserver implements OrderObserver {
+        -notificationService: NotificationService
+    }
+    class DriverNotificationObserver implements OrderObserver {
+        -notificationService: NotificationService
+    }
 }
 
 package org.example.Service {
@@ -260,9 +276,24 @@ package org.example.Service {
     }
     class CashPaymentService implements PaymentService
 
-    class AuthenticationService
-    class RestaurantCatalogService
+    class AuthenticationService {
+        -users: List<User>
+        +AuthenticationService(users: List<User>)
+        +login(username: String, password: String): User
+    }
+
+    class RestaurantCatalogService {
+        -restaurants: List<Restaurant>
+        +RestaurantCatalogService(restaurants: List<Restaurant>)
+        +getOpenRestaurants(): List<Restaurant>
+        +getAvailableMenuItems(restaurant: Restaurant): List<MenuItem>
+    }
+
     class OrderService {
+        -orderRepository: OrderRepository
+        -paymentService: PaymentService
+        -timeService: TimeService
+        -observers: List<OrderObserver>
         +placeOrder(customer: User, restaurant: Restaurant, deliveryAddress: DeliveryAddress, items: List<OrderItem>): Order
         +placeStandardOrder(customer: User, restaurant: Restaurant, deliveryAddress: DeliveryAddress, items: List<OrderItem>): StandardOrder
         +placeExpressOrder(customer: User, restaurant: Restaurant, deliveryAddress: DeliveryAddress, items: List<OrderItem>, expressFee: BigDecimal): ExpressOrder
@@ -272,13 +303,20 @@ package org.example.Service {
         +cancelOrder(order: Order): void
         +startPreparing(order: Order): void
     }
+
     class DeliveryService {
+        -driverRepository: DriverRepository
+        -selectionStrategy: DriverSelectionStrategy
+        -observers: List<OrderObserver>
         +assignDriver(order: Order, driver: DeliveryDriver): void
         +assignDriver(order: Order): DeliveryDriver
         +markOutForDelivery(order: Order): void
         +markDelivered(order: Order): void
     }
+
     class PricingService {
+        -deliveryCostStrategy: DeliveryCostStrategy
+        -pricingStrategy: PricingStrategy
         +calculateDeliveryFee(order: Order): BigDecimal
         +calculateFinalBill(order: Order): BigDecimal
         +formatDeliveryFee(order: Order): String
@@ -294,6 +332,8 @@ Order --> "1" Restaurant : placed at
 Order --> "1" DeliveryAddress : delivered to
 Order --> "0..1" DeliveryDriver : assigned to
 Order --> "0..1" Payment : paid with
+AuthenticationService --> "0..*" User : authenticates
+RestaurantCatalogService --> "0..*" Restaurant : filters
 OrderService --> OrderRepository : persists in
 OrderService --> PaymentService : delegates payment
 OrderService --> TimeService : validates schedules

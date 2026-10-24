@@ -1,6 +1,5 @@
 package org.example.strategy;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import org.example.domain.DeliveryDriver;
@@ -13,9 +12,25 @@ public class FastestDriverStrategy implements DriverSelectionStrategy {
         if (drivers == null || order == null) {
             return Optional.empty();
         }
-        return drivers.stream()
-                .filter(driver -> driver != null && driver.isAvailable() && driver.canDeliver(order))
-                .min(Comparator.comparingDouble(DeliveryDriver::getEstimatedArrivalTimeHours)
-                        .thenComparing(Comparator.comparingDouble(DeliveryDriver::getAverageSpeedKmh).reversed()));
+
+        DeliveryDriver fastest = null;
+        for (DeliveryDriver driver : drivers) {
+            if (driver != null && driver.isAvailable() && driver.canDeliver(order)) {
+                if (fastest == null || isFaster(driver, fastest)) {
+                    fastest = driver;
+                }
+            }
+        }
+
+        return Optional.ofNullable(fastest);
+    }
+
+    private boolean isFaster(DeliveryDriver candidate, DeliveryDriver currentBest) {
+        double candidateEta = candidate.getEstimatedArrivalTimeHours();
+        double bestEta = currentBest.getEstimatedArrivalTimeHours();
+        if (Double.compare(candidateEta, bestEta) != 0) {
+            return candidateEta < bestEta;
+        }
+        return candidate.getAverageSpeedKmh() > currentBest.getAverageSpeedKmh();
     }
 }

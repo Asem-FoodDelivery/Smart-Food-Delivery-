@@ -52,7 +52,6 @@ public class Order {
     }
 
     public void validateOrderRules(TimeService timeService) {
-        // Standard orders follow normal delivery policies without extra constraints.
     }
 
     public User getCustomer() {
@@ -68,7 +67,10 @@ public class Order {
     }
 
     public double getDeliveryDistanceKm() {
-        return deliveryAddress == null ? 0.0 : deliveryAddress.getDistanceKm();
+        if (deliveryAddress == null) {
+            return 0.0;
+        }
+        return deliveryAddress.getDistanceKm();
     }
 
     public List<OrderItem> getItems() {
@@ -77,9 +79,11 @@ public class Order {
 
     public int getTotalItemCount() {
         int totalCount = 0;
+
         for (OrderItem item : items) {
             totalCount += item.getQuantity();
         }
+
         return totalCount;
     }
 

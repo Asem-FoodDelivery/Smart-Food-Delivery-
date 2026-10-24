@@ -158,7 +158,8 @@ public class OrderService {
     ) {
         validateOrderInputs(customer, restaurant, deliveryAddress, items);
         StandardOrder order = new StandardOrder(customer, restaurant, deliveryAddress, items);
-        return finalizeOrder(order);
+        saveAndNotify(order);
+        return order;
     }
 
     public ExpressOrder placeExpressOrder(
@@ -179,7 +180,8 @@ public class OrderService {
     ) {
         validateOrderInputs(customer, restaurant, deliveryAddress, items);
         ExpressOrder order = new ExpressOrder(customer, restaurant, deliveryAddress, items, expressFee);
-        return finalizeOrder(order);
+        saveAndNotify(order);
+        return order;
     }
 
     public ScheduledOrder placeScheduledOrder(
@@ -197,7 +199,8 @@ public class OrderService {
                 items,
                 scheduledDeliveryTime
         );
-        return finalizeOrder(order);
+        saveAndNotify(order);
+        return order;
     }
 
     private void validateOrderInputs(
@@ -247,14 +250,13 @@ public class OrderService {
         }
     }
 
-    private <T extends Order> T finalizeOrder(T order) {
+    private void saveAndNotify(Order order) {
         if (order.getTotal().compareTo(order.getRestaurant().getMinimumOrderValue()) < 0) {
             throw new IllegalArgumentException("Order total is below the minimum order value");
         }
         order.validateOrderRules(timeService);
         orderRepository.save(order);
         notifyObservers(order, OrderObserver.EVENT_STATUS_CHANGED);
-        return order;
     }
 
     protected void notifyObservers(Order order, String eventType) {

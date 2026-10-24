@@ -214,12 +214,16 @@ public class App {
     private static PricingStrategy selectPricingStrategy(Scanner scanner) {
         System.out.print("Select pricing (1 = Normal, 2 = Peak-Hour, 3 = Express, 4 = Promo 10% off): ");
         int choice = readNumber(scanner);
-        return switch (choice) {
-            case 2 -> new PeakHourPricingStrategy(new SystemTimeService(), new BigDecimal("1.20"));
-            case 3 -> new ExpressDeliveryPricingStrategy();
-            case 4 -> new PromotionalPricingStrategy(new PercentageDiscountStrategy(new BigDecimal("10")));
-            default -> new NormalPricingStrategy();
-        };
+        if (choice == 2) {
+            return new PeakHourPricingStrategy(new SystemTimeService(), new BigDecimal("1.20"));
+        }
+        if (choice == 3) {
+            return new ExpressDeliveryPricingStrategy();
+        }
+        if (choice == 4) {
+            return new PromotionalPricingStrategy(new PercentageDiscountStrategy(new BigDecimal("10")));
+        }
+        return new NormalPricingStrategy();
     }
 
     private static int readNumber(Scanner scanner) {

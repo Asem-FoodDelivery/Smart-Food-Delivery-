@@ -9,13 +9,10 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Unit and console integration tests for {@link App}.
- */
-public class AppTest {
+class AppTest {
 
     @Test
-    public void completesFullExpressOrderCheckoutAndDeliveryFlowFromConsole() {
+    void completesExpressOrderCheckoutAndDeliveryFromConsole() {
         String consoleInput = String.join("\n",
                 "customer1",
                 "demo123",
@@ -42,7 +39,7 @@ public class AppTest {
     }
 
     @Test
-    public void handlesScheduledOrderCancellationAndInvalidLoginFromConsole() {
+    void handlesScheduledOrderCancellationAndInvalidLoginFromConsole() {
         String cancelFlowInput = String.join("\n",
                 "customer1",
                 "demo123",

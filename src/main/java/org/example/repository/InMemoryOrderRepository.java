@@ -2,7 +2,6 @@ package org.example.repository;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 import org.example.domain.Order;
 import org.example.domain.User;
 
@@ -26,11 +25,17 @@ public class InMemoryOrderRepository implements OrderRepository {
 
     @Override
     public List<Order> findByCustomer(User customer) {
+        List<Order> result = new ArrayList<>();
         if (customer == null) {
-            return List.of();
+            return result;
         }
-        return orders.stream()
-                .filter(order -> customer.equals(order.getCustomer()))
-                .collect(Collectors.toList());
+
+        for (Order order : orders) {
+            if (customer.equals(order.getCustomer())) {
+                result.add(order);
+            }
+        }
+
+        return result;
     }
 }
