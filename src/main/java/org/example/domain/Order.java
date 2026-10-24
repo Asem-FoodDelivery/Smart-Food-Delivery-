@@ -3,6 +3,7 @@ package org.example.domain;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
+import org.example.Service.TimeService;
 
 public class Order {
     public static final String PENDING = "PENDING";
@@ -12,6 +13,10 @@ public class Order {
     public static final String OUT_FOR_DELIVERY = "OUT_FOR_DELIVERY";
     public static final String DELIVERED = "DELIVERED";
     public static final String CANCELLED = "CANCELLED";
+
+    public static final String TYPE_STANDARD = "STANDARD";
+    public static final String TYPE_EXPRESS = "EXPRESS";
+    public static final String TYPE_SCHEDULED = "SCHEDULED";
 
     private final User customer;
     private final Restaurant restaurant;
@@ -42,6 +47,14 @@ public class Order {
         this.paymentStatus = Payment.UNPAID;
     }
 
+    public String getOrderType() {
+        return TYPE_STANDARD;
+    }
+
+    public void validateOrderRules(TimeService timeService) {
+        // Standard orders follow normal delivery policies without extra constraints.
+    }
+
     public User getCustomer() {
         return customer;
     }
@@ -60,6 +73,14 @@ public class Order {
 
     public List<OrderItem> getItems() {
         return items;
+    }
+
+    public int getTotalItemCount() {
+        int totalCount = 0;
+        for (OrderItem item : items) {
+            totalCount += item.getQuantity();
+        }
+        return totalCount;
     }
 
     public String getStatus() {

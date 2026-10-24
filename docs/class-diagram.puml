@@ -6,6 +6,7 @@ package org.example {
         +main(args: String[]): void
         -displayCatalog(catalogService: RestaurantCatalogService): void
         -placeOrderFromConsole(scanner: Scanner, customer: User, catalogService: RestaurantCatalogService, drivers: List<DeliveryDriver>): void
+        -createSelectedOrder(scanner: Scanner, orderService: OrderService, customer: User, restaurant: Restaurant, address: DeliveryAddress, items: List<OrderItem>, orderTypeChoice: int): Order
         -selectPricingStrategy(scanner: Scanner): PricingStrategy
         -readNumber(scanner: Scanner): int
         -readDecimal(scanner: Scanner): double
@@ -83,10 +84,16 @@ package org.example.domain {
     class DeliveryDriver {
         +{static} AVAILABLE: String
         +{static} BUSY: String
+        +{static} VEHICLE_GENERIC: String
+        +{static} VEHICLE_BICYCLE: String
+        +{static} VEHICLE_MOTORCYCLE: String
+        +{static} VEHICLE_CAR: String
+        +{static} VEHICLE_ELECTRIC: String
         -name: String
         -distanceToRestaurantKm: double
         -averageSpeedKmh: double
         -status: String
+        +getVehicleType(): String
         +getName(): String
         +getStatus(): String
         +isAvailable(): boolean
@@ -98,6 +105,37 @@ package org.example.domain {
         +canDeliver(order: Order): boolean
     }
 
+    class BicycleDriver extends DeliveryDriver {
+        -maxDistanceKm: double
+        -maxItems: int
+        +getVehicleType(): String
+        +canDeliver(order: Order): boolean
+    }
+
+    class MotorcycleDriver extends DeliveryDriver {
+        -maxDistanceKm: double
+        -maxItems: int
+        +getVehicleType(): String
+        +canDeliver(order: Order): boolean
+    }
+
+    class CarDriver extends DeliveryDriver {
+        -maxDistanceKm: double
+        -maxItems: int
+        +getVehicleType(): String
+        +canDeliver(order: Order): boolean
+    }
+
+    class ElectricVehicleDriver extends DeliveryDriver {
+        -batteryPercentage: double
+        -availableRangeKm: double
+        -maxItems: int
+        +getVehicleType(): String
+        +getBatteryPercentage(): double
+        +getAvailableRangeKm(): double
+        +canDeliver(order: Order): boolean
+    }
+
     class Order {
         +{static} PENDING: String
         +{static} CONFIRMED: String
@@ -106,6 +144,9 @@ package org.example.domain {
         +{static} OUT_FOR_DELIVERY: String
         +{static} DELIVERED: String
         +{static} CANCELLED: String
+        +{static} TYPE_STANDARD: String
+        +{static} TYPE_EXPRESS: String
+        +{static} TYPE_SCHEDULED: String
         -customer: User
         -restaurant: Restaurant
         -deliveryAddress: DeliveryAddress
@@ -117,6 +158,10 @@ package org.example.domain {
         -finalBill: BigDecimal
         -paymentStatus: String
         -payment: Payment
+        +getOrderType(): String
+        +validateOrderRules(timeService: TimeService): void
+        +getAdditionalDeliveryFee(): BigDecimal
+        +getTotalItemCount(): int
         +transitionTo(nextStatus: String): void
         +assignDriver(driver: DeliveryDriver): void
         +recordPayment(payment: Payment): void
@@ -126,12 +171,39 @@ package org.example.domain {
         +getFinalBill(): BigDecimal
         +getPaymentStatus(): String
     }
+
+    class StandardOrder extends Order {
+        +getOrderType(): String
+    }
+
+    class ExpressOrder extends Order {
+        -expressFee: BigDecimal
+        +getOrderType(): String
+        +getAdditionalDeliveryFee(): BigDecimal
+        +validateOrderRules(timeService: TimeService): void
+    }
+
+    class ScheduledOrder extends Order {
+        -scheduledDeliveryTime: LocalDateTime
+        +getOrderType(): String
+        +getScheduledDeliveryTime(): LocalDateTime
+        +validateOrderRules(timeService: TimeService): void
+    }
 }
 
 package org.example.repository {
-    interface OrderRepository
+    interface OrderRepository {
+        +save(order: Order): void
+        +findAll(): List<Order>
+        +findByCustomer(customer: User): List<Order>
+    }
     class InMemoryOrderRepository implements OrderRepository
-    interface DriverRepository
+
+    interface DriverRepository {
+        +save(driver: DeliveryDriver): void
+        +findAll(): List<DeliveryDriver>
+        +findAvailableDrivers(): List<DeliveryDriver>
+    }
     class InMemoryDriverRepository implements DriverRepository
 }
 
@@ -192,6 +264,9 @@ package org.example.Service {
     class RestaurantCatalogService
     class OrderService {
         +placeOrder(customer: User, restaurant: Restaurant, deliveryAddress: DeliveryAddress, items: List<OrderItem>): Order
+        +placeStandardOrder(customer: User, restaurant: Restaurant, deliveryAddress: DeliveryAddress, items: List<OrderItem>): StandardOrder
+        +placeExpressOrder(customer: User, restaurant: Restaurant, deliveryAddress: DeliveryAddress, items: List<OrderItem>, expressFee: BigDecimal): ExpressOrder
+        +placeScheduledOrder(customer: User, restaurant: Restaurant, deliveryAddress: DeliveryAddress, items: List<OrderItem>, scheduledDeliveryTime: LocalDateTime): ScheduledOrder
         +updateOrderStatus(order: Order, newStatus: String): void
         +payOrder(order: Order, method: String, amountTendered: BigDecimal): Payment
         +cancelOrder(order: Order): void
@@ -221,6 +296,7 @@ Order --> "0..1" DeliveryDriver : assigned to
 Order --> "0..1" Payment : paid with
 OrderService --> OrderRepository : persists in
 OrderService --> PaymentService : delegates payment
+OrderService --> TimeService : validates schedules
 OrderService --> "0..*" OrderObserver : notifies
 DeliveryService --> DriverRepository : queries
 DeliveryService --> DriverSelectionStrategy : selects with
