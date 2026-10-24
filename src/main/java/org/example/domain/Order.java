@@ -7,12 +7,15 @@ public class Order {
     public static final String PENDING = "PENDING";
     public static final String CANCELLED = "CANCELLED";
     public static final String PREPARING = "PREPARING";
+    public static final String OUT_FOR_DELIVERY = "OUT_FOR_DELIVERY";
+    public static final String DELIVERED = "DELIVERED";
 
     private final User customer;
     private final Restaurant restaurant;
     private final DeliveryAddress deliveryAddress;
     private final List<OrderItem> items;
     private String status;
+    private DeliveryDriver assignedDriver;
 
     public Order(
             User customer,
@@ -47,6 +50,20 @@ public class Order {
         return status;
     }
 
+    public DeliveryDriver getAssignedDriver() {
+        return assignedDriver;
+    }
+
+    public void assignDriver(DeliveryDriver driver) {
+        if (driver == null) {
+            throw new IllegalArgumentException("Driver is required");
+        }
+        if (CANCELLED.equals(status) || DELIVERED.equals(status)) {
+            throw new IllegalStateException("Cannot assign driver to a " + status.toLowerCase() + " order");
+        }
+        this.assignedDriver = driver;
+    }
+
     public void markPreparing() {
         if (!PENDING.equals(status)) {
             throw new IllegalStateException("Only pending orders can be prepared");
@@ -59,6 +76,23 @@ public class Order {
             throw new IllegalStateException("Only pending orders can be cancelled");
         }
         status = CANCELLED;
+    }
+
+    public void markOutForDelivery() {
+        if (CANCELLED.equals(status) || DELIVERED.equals(status)) {
+            throw new IllegalStateException("Order cannot be dispatched in current state: " + status);
+        }
+        if (assignedDriver == null) {
+            throw new IllegalStateException("Cannot mark order out for delivery without an assigned driver");
+        }
+        status = OUT_FOR_DELIVERY;
+    }
+
+    public void markDelivered() {
+        if (!OUT_FOR_DELIVERY.equals(status)) {
+            throw new IllegalStateException("Only orders out for delivery can be marked as delivered");
+        }
+        status = DELIVERED;
     }
 
     public BigDecimal getTotal() {
