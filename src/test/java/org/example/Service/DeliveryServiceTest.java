@@ -212,6 +212,7 @@ class DeliveryServiceTest {
                 "Assigned pickup from Open Kitchen"
         );
 
+        orderService.updateOrderStatus(order, Order.READY);
         deliveryService.markOutForDelivery(order);
         assertEquals(Order.OUT_FOR_DELIVERY, order.getStatus());
         verify(notificationService).sendNotification(
@@ -241,6 +242,29 @@ class DeliveryServiceTest {
         assertThrows(IllegalStateException.class, () -> deliveryService.markOutForDelivery(order));
         deliveryService.assignDriver(order);
         assertThrows(IllegalStateException.class, () -> deliveryService.markDelivered(order));
+    }
+
+    @Test
+    void rejectsOutForDeliveryBeforeOrderIsReady() {
+        OrderService orderService = new OrderService();
+        Order order = createSampleOrder(orderService);
+        DeliveryDriver driver = new DeliveryDriver("Ali", 1.5, 30.0);
+        DeliveryService deliveryService = new DeliveryService(
+                List.of(driver),
+                new NearestDriverStrategy()
+        );
+        deliveryService.assignDriver(order);
+
+        assertThrows(IllegalStateException.class, () -> deliveryService.markOutForDelivery(order));
+        assertEquals(Order.PENDING, order.getStatus());
+
+        orderService.updateOrderStatus(order, Order.CONFIRMED);
+        orderService.updateOrderStatus(order, Order.PREPARING);
+        assertThrows(IllegalStateException.class, () -> deliveryService.markOutForDelivery(order));
+
+        orderService.updateOrderStatus(order, Order.READY);
+        deliveryService.markOutForDelivery(order);
+        assertEquals(Order.OUT_FOR_DELIVERY, order.getStatus());
     }
 
     @Test

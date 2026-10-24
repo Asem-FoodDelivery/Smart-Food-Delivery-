@@ -223,6 +223,9 @@ public class Order {
 
     public void markOutForDelivery() {
         ensureModifiable();
+        if (!READY.equals(status)) {
+            throw new IllegalStateException("Only ready orders can be out for delivery");
+        }
         if (assignedDriver == null) {
             throw new IllegalStateException("Cannot mark order out for delivery without an assigned driver");
         }

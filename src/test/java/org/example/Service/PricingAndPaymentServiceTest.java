@@ -91,6 +91,11 @@ class PricingAndPaymentServiceTest {
 
         BigDecimal offPeakFinalBill = pricingService.calculateFinalBill(offPeakOrder);
         assertEquals(new BigDecimal("25.00"), offPeakFinalBill);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new PeakHourPricingStrategy(null, new BigDecimal("1.20"))
+        );
     }
 
     @Test
