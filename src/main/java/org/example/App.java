@@ -15,6 +15,7 @@ import org.example.domain.CarDriver;
 import org.example.domain.DeliveryAddress;
 import org.example.domain.DeliveryDriver;
 import org.example.domain.ElectricVehicleDriver;
+import org.example.domain.ExpressOrder;
 import org.example.domain.MenuItem;
 import org.example.domain.MotorcycleDriver;
 import org.example.domain.Order;
@@ -150,6 +151,10 @@ public class App {
             System.out.println("Order placed (" + order.getOrderType() + "). Status: " + order.getStatus());
 
             PricingStrategy pricingStrategy = selectPricingStrategy(scanner);
+            if (order instanceof ExpressOrder && pricingStrategy instanceof ExpressDeliveryPricingStrategy) {
+                System.out.println("Express fee is already included in express orders.");
+                pricingStrategy = new NormalPricingStrategy();
+            }
             PricingService pricingService = new PricingService(pricingStrategy);
             pricingService.calculateFinalBill(order);
             System.out.println(pricingService.formatBillSummary(order));
