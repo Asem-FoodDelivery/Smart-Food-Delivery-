@@ -1,6 +1,7 @@
 package org.example;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Scanner;
 import org.example.Service.AuthenticationService;
@@ -9,9 +10,13 @@ import org.example.Service.OrderService;
 import org.example.Service.PricingService;
 import org.example.Service.RestaurantCatalogService;
 import org.example.Service.SystemTimeService;
+import org.example.domain.BicycleDriver;
+import org.example.domain.CarDriver;
 import org.example.domain.DeliveryAddress;
 import org.example.domain.DeliveryDriver;
+import org.example.domain.ElectricVehicleDriver;
 import org.example.domain.MenuItem;
+import org.example.domain.MotorcycleDriver;
 import org.example.domain.Order;
 import org.example.domain.OrderItem;
 import org.example.domain.Payment;
@@ -47,8 +52,10 @@ public class App {
         );
 
         List<DeliveryDriver> drivers = List.of(
-                new DeliveryDriver("Ali", 1.5, 25.0),
-                new DeliveryDriver("Sara", 3.0, 50.0)
+                new BicycleDriver("Ali", 1.0),
+                new MotorcycleDriver("Sara", 2.5),
+                new CarDriver("Omar", 4.0),
+                new ElectricVehicleDriver("Lina", 2.0, 80.0)
         );
 
         AuthenticationService authenticationService = new AuthenticationService(users);
@@ -130,16 +137,17 @@ public class App {
         System.out.print("Enter delivery distance in km: ");
         double distanceKm = readDecimal(scanner);
 
+        System.out.print("Select order type (1 = Standard, 2 = Express, 3 = Scheduled): ");
+        int orderTypeChoice = readNumber(scanner);
+
         NotificationService notificationService = new ConsoleNotificationService();
         OrderService orderService = new OrderService(notificationService);
+        DeliveryAddress address = new DeliveryAddress(street, zone, distanceKm);
+        List<OrderItem> items = List.of(new OrderItem(availableItems.get(itemChoice - 1), quantity));
+
         try {
-            Order order = orderService.placeOrder(
-                    customer,
-                    restaurant,
-                    new DeliveryAddress(street, zone, distanceKm),
-                    List.of(new OrderItem(availableItems.get(itemChoice - 1), quantity))
-            );
-            System.out.println("Order placed. Status: " + order.getStatus());
+            Order order = createSelectedOrder(scanner, orderService, customer, restaurant, address, items, orderTypeChoice);
+            System.out.println("Order placed (" + order.getOrderType() + "). Status: " + order.getStatus());
 
             PricingStrategy pricingStrategy = selectPricingStrategy(scanner);
             PricingService pricingService = new PricingService(pricingStrategy);
@@ -171,7 +179,8 @@ public class App {
 
             DeliveryService deliveryService = new DeliveryService(drivers, driverStrategy, notificationService);
             DeliveryDriver assignedDriver = deliveryService.assignDriver(order);
-            System.out.println("Assigned driver: " + assignedDriver.getName());
+            System.out.println("Assigned driver: " + assignedDriver.getName()
+                    + " (" + assignedDriver.getVehicleType() + ")");
 
             orderService.updateOrderStatus(order, Order.OUT_FOR_DELIVERY);
             orderService.updateOrderStatus(order, Order.DELIVERED);
@@ -179,6 +188,27 @@ public class App {
         } catch (IllegalArgumentException | IllegalStateException exception) {
             System.out.println("Could not complete order: " + exception.getMessage());
         }
+    }
+
+    private static Order createSelectedOrder(
+            Scanner scanner,
+            OrderService orderService,
+            User customer,
+            Restaurant restaurant,
+            DeliveryAddress address,
+            List<OrderItem> items,
+            int orderTypeChoice
+    ) {
+        if (orderTypeChoice == 2) {
+            return orderService.placeExpressOrder(customer, restaurant, address, items);
+        }
+        if (orderTypeChoice == 3) {
+            System.out.print("Enter hours from now for scheduled delivery: ");
+            int hoursAhead = readNumber(scanner);
+            LocalDateTime scheduledTime = LocalDateTime.now().plusHours(hoursAhead);
+            return orderService.placeScheduledOrder(customer, restaurant, address, items, scheduledTime);
+        }
+        return orderService.placeStandardOrder(customer, restaurant, address, items);
     }
 
     private static PricingStrategy selectPricingStrategy(Scanner scanner) {

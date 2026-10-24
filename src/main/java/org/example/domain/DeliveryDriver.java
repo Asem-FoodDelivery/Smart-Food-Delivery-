@@ -10,6 +10,21 @@ public class DeliveryDriver {
     /** Status value indicating that the driver is currently handling an order. */
     public static final String BUSY = "BUSY";
 
+    /** Vehicle type constant for a generic driver. */
+    public static final String VEHICLE_GENERIC = "GENERIC";
+
+    /** Vehicle type constant for a bicycle driver. */
+    public static final String VEHICLE_BICYCLE = "BICYCLE";
+
+    /** Vehicle type constant for a motorcycle driver. */
+    public static final String VEHICLE_MOTORCYCLE = "MOTORCYCLE";
+
+    /** Vehicle type constant for a car driver. */
+    public static final String VEHICLE_CAR = "CAR";
+
+    /** Vehicle type constant for an electric vehicle driver. */
+    public static final String VEHICLE_ELECTRIC = "ELECTRIC_VEHICLE";
+
     /** The driver's full or display name. */
     private final String name;
 
@@ -63,6 +78,15 @@ public class DeliveryDriver {
         this.status = status;
         this.distanceToRestaurantKm = distanceToRestaurantKm;
         this.averageSpeedKmh = averageSpeedKmh;
+    }
+
+    /**
+     * Returns the vehicle type operated by this driver.
+     *
+     * @return the vehicle type identifier
+     */
+    public String getVehicleType() {
+        return VEHICLE_GENERIC;
     }
 
     /**

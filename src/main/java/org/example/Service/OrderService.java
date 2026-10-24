@@ -1,14 +1,18 @@
 package org.example.Service;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import org.example.domain.DeliveryAddress;
+import org.example.domain.ExpressOrder;
 import org.example.domain.MenuItem;
 import org.example.domain.Order;
 import org.example.domain.OrderItem;
 import org.example.domain.Payment;
 import org.example.domain.Restaurant;
+import org.example.domain.ScheduledOrder;
+import org.example.domain.StandardOrder;
 import org.example.domain.User;
 import org.example.notification.CustomerNotificationObserver;
 import org.example.notification.DriverNotificationObserver;
@@ -21,29 +25,46 @@ import org.example.repository.OrderRepository;
 public class OrderService {
     private final OrderRepository orderRepository;
     private PaymentService paymentService;
+    private TimeService timeService;
     private final List<OrderObserver> observers = new ArrayList<>();
 
     public OrderService() {
-        this(new InMemoryOrderRepository(), new CashPaymentService());
+        this(new InMemoryOrderRepository(), new CashPaymentService(), new SystemTimeService());
     }
 
     public OrderService(OrderRepository orderRepository) {
-        this(orderRepository, new CashPaymentService());
+        this(orderRepository, new CashPaymentService(), new SystemTimeService());
     }
 
     public OrderService(PaymentService paymentService) {
-        this(new InMemoryOrderRepository(), paymentService);
+        this(new InMemoryOrderRepository(), paymentService, new SystemTimeService());
+    }
+
+    public OrderService(TimeService timeService) {
+        this(new InMemoryOrderRepository(), new CashPaymentService(), timeService);
     }
 
     public OrderService(OrderRepository orderRepository, PaymentService paymentService) {
+        this(orderRepository, paymentService, new SystemTimeService());
+    }
+
+    public OrderService(
+            OrderRepository orderRepository,
+            PaymentService paymentService,
+            TimeService timeService
+    ) {
         if (orderRepository == null) {
             throw new IllegalArgumentException("Order repository is required");
         }
         if (paymentService == null) {
             throw new IllegalArgumentException("Payment service is required");
         }
+        if (timeService == null) {
+            throw new IllegalArgumentException("Time service is required");
+        }
         this.orderRepository = orderRepository;
         this.paymentService = paymentService;
+        this.timeService = timeService;
     }
 
     public OrderService(NotificationService notificationService) {
@@ -51,7 +72,7 @@ public class OrderService {
     }
 
     public OrderService(OrderRepository orderRepository, NotificationService notificationService) {
-        this(orderRepository, new CashPaymentService());
+        this(orderRepository, new CashPaymentService(), new SystemTimeService());
         if (notificationService == null) {
             throw new IllegalArgumentException("Notification service is required");
         }
@@ -65,6 +86,13 @@ public class OrderService {
             throw new IllegalArgumentException("Payment service is required");
         }
         this.paymentService = paymentService;
+    }
+
+    public void setTimeService(TimeService timeService) {
+        if (timeService == null) {
+            throw new IllegalArgumentException("Time service is required");
+        }
+        this.timeService = timeService;
     }
 
     public void addObserver(OrderObserver observer) {
@@ -119,6 +147,65 @@ public class OrderService {
             DeliveryAddress deliveryAddress,
             List<OrderItem> items
     ) {
+        return placeStandardOrder(customer, restaurant, deliveryAddress, items);
+    }
+
+    public StandardOrder placeStandardOrder(
+            User customer,
+            Restaurant restaurant,
+            DeliveryAddress deliveryAddress,
+            List<OrderItem> items
+    ) {
+        validateOrderInputs(customer, restaurant, deliveryAddress, items);
+        StandardOrder order = new StandardOrder(customer, restaurant, deliveryAddress, items);
+        return finalizeOrder(order);
+    }
+
+    public ExpressOrder placeExpressOrder(
+            User customer,
+            Restaurant restaurant,
+            DeliveryAddress deliveryAddress,
+            List<OrderItem> items
+    ) {
+        return placeExpressOrder(customer, restaurant, deliveryAddress, items, ExpressOrder.DEFAULT_EXPRESS_FEE);
+    }
+
+    public ExpressOrder placeExpressOrder(
+            User customer,
+            Restaurant restaurant,
+            DeliveryAddress deliveryAddress,
+            List<OrderItem> items,
+            BigDecimal expressFee
+    ) {
+        validateOrderInputs(customer, restaurant, deliveryAddress, items);
+        ExpressOrder order = new ExpressOrder(customer, restaurant, deliveryAddress, items, expressFee);
+        return finalizeOrder(order);
+    }
+
+    public ScheduledOrder placeScheduledOrder(
+            User customer,
+            Restaurant restaurant,
+            DeliveryAddress deliveryAddress,
+            List<OrderItem> items,
+            LocalDateTime scheduledDeliveryTime
+    ) {
+        validateOrderInputs(customer, restaurant, deliveryAddress, items);
+        ScheduledOrder order = new ScheduledOrder(
+                customer,
+                restaurant,
+                deliveryAddress,
+                items,
+                scheduledDeliveryTime
+        );
+        return finalizeOrder(order);
+    }
+
+    private void validateOrderInputs(
+            User customer,
+            Restaurant restaurant,
+            DeliveryAddress deliveryAddress,
+            List<OrderItem> items
+    ) {
         if (customer == null) {
             throw new IllegalArgumentException("Customer is required");
         }
@@ -158,12 +245,13 @@ public class OrderService {
                 throw new IllegalArgumentException("Unavailable items cannot be ordered");
             }
         }
+    }
 
-        Order order = new Order(customer, restaurant, deliveryAddress, items);
-        if (order.getTotal().compareTo(restaurant.getMinimumOrderValue()) < 0) {
+    private <T extends Order> T finalizeOrder(T order) {
+        if (order.getTotal().compareTo(order.getRestaurant().getMinimumOrderValue()) < 0) {
             throw new IllegalArgumentException("Order total is below the minimum order value");
         }
-
+        order.validateOrderRules(timeService);
         orderRepository.save(order);
         notifyObservers(order, OrderObserver.EVENT_STATUS_CHANGED);
         return order;
