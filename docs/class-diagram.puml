@@ -5,7 +5,7 @@ package org.example {
     class App {
         +main(args: String[]): void
         -displayCatalog(catalogService: RestaurantCatalogService): void
-        -placeOrderFromConsole(scanner: Scanner, customer: User, catalogService: RestaurantCatalogService): void
+        -placeOrderFromConsole(scanner: Scanner, customer: User, catalogService: RestaurantCatalogService, drivers: List<DeliveryDriver>): void
         -readNumber(scanner: Scanner): int
     }
 }
@@ -66,24 +66,104 @@ package org.example.domain {
         +getSubtotal(): BigDecimal
     }
 
+    class DeliveryDriver {
+        +{static} AVAILABLE: String
+        +{static} BUSY: String
+        -name: String
+        -distanceToRestaurantKm: double
+        -averageSpeedKmh: double
+        -status: String
+        +DeliveryDriver(name: String, distanceToRestaurantKm: double, averageSpeedKmh: double)
+        +DeliveryDriver(name: String, status: String, distanceToRestaurantKm: double, averageSpeedKmh: double)
+        +getName(): String
+        +getStatus(): String
+        +isAvailable(): boolean
+        +getDistanceToRestaurantKm(): double
+        +getAverageSpeedKmh(): double
+        +getEstimatedArrivalTimeHours(): double
+        +markBusy(): void
+        +markAvailable(): void
+        +canDeliver(order: Order): boolean
+    }
+
     class Order {
         +{static} PENDING: String
         +{static} CANCELLED: String
         +{static} PREPARING: String
+        +{static} OUT_FOR_DELIVERY: String
+        +{static} DELIVERED: String
         -customer: User
         -restaurant: Restaurant
         -deliveryAddress: DeliveryAddress
         -items: List<OrderItem>
         -status: String
+        -assignedDriver: DeliveryDriver
         +Order(customer: User, restaurant: Restaurant, deliveryAddress: DeliveryAddress, items: List<OrderItem>)
         +getCustomer(): User
         +getRestaurant(): Restaurant
         +getDeliveryAddress(): DeliveryAddress
         +getItems(): List<OrderItem>
         +getStatus(): String
+        +getAssignedDriver(): DeliveryDriver
+        +assignDriver(driver: DeliveryDriver): void
         +markPreparing(): void
         +markCancelled(): void
+        +markOutForDelivery(): void
+        +markDelivered(): void
         +getTotal(): BigDecimal
+    }
+}
+
+package org.example.repository {
+    interface OrderRepository {
+        +save(order: Order): void
+        +findAll(): List<Order>
+        +findByCustomer(customer: User): List<Order>
+    }
+
+    class InMemoryOrderRepository implements OrderRepository
+
+    interface DriverRepository {
+        +save(driver: DeliveryDriver): void
+        +findAll(): List<DeliveryDriver>
+        +findAvailableDrivers(): List<DeliveryDriver>
+    }
+
+    class InMemoryDriverRepository implements DriverRepository
+}
+
+package org.example.strategy {
+    interface DriverSelectionStrategy {
+        +selectDriver(drivers: List<DeliveryDriver>, order: Order): Optional<DeliveryDriver>
+    }
+
+    class NearestDriverStrategy implements DriverSelectionStrategy
+    class FastestDriverStrategy implements DriverSelectionStrategy
+}
+
+package org.example.notification {
+    interface NotificationService {
+        +sendNotification(recipient: String, message: String): void
+    }
+
+    class ConsoleNotificationService implements NotificationService
+
+    interface OrderObserver {
+        +{static} EVENT_STATUS_CHANGED: String
+        +{static} EVENT_DRIVER_ASSIGNED: String
+        +onOrderEvent(order: Order, eventType: String): void
+    }
+
+    class CustomerNotificationObserver implements OrderObserver {
+        -notificationService: NotificationService
+    }
+
+    class RestaurantNotificationObserver implements OrderObserver {
+        -notificationService: NotificationService
+    }
+
+    class DriverNotificationObserver implements OrderObserver {
+        -notificationService: NotificationService
     }
 }
 
@@ -102,9 +182,26 @@ package org.example.Service {
     }
 
     class OrderService {
+        -orderRepository: OrderRepository
+        -observers: List<OrderObserver>
+        +OrderService()
+        +OrderService(orderRepository: OrderRepository)
+        +OrderService(notificationService: NotificationService)
+        +addObserver(observer: OrderObserver): void
         +placeOrder(customer: User, restaurant: Restaurant, deliveryAddress: DeliveryAddress, items: List<OrderItem>): Order
         +cancelOrder(order: Order): void
         +startPreparing(order: Order): void
+    }
+
+    class DeliveryService {
+        -driverRepository: DriverRepository
+        -selectionStrategy: DriverSelectionStrategy
+        -observers: List<OrderObserver>
+        +assignDriver(order: Order, driver: DeliveryDriver): void
+        +assignDriver(order: Order): DeliveryDriver
+        +setSelectionStrategy(strategy: DriverSelectionStrategy): void
+        +markOutForDelivery(order: Order): void
+        +markDelivered(order: Order): void
     }
 }
 
@@ -114,11 +211,20 @@ OrderItem --> "1" MenuItem : refers to
 Order --> "1" User : customer
 Order --> "1" Restaurant : placed at
 Order --> "1" DeliveryAddress : delivered to
+Order --> "0..1" DeliveryDriver : assigned to
 AuthenticationService --> "0..*" User : authenticates
 RestaurantCatalogService --> "0..*" Restaurant : filters
-OrderService ..> Order : creates and manages
+OrderService --> OrderRepository : persists in
+OrderService --> "0..*" OrderObserver : notifies
+DeliveryService --> DriverRepository : queries
+DeliveryService --> DriverSelectionStrategy : selects with
+DeliveryService --> "0..*" OrderObserver : notifies
+CustomerNotificationObserver --> NotificationService : sends via
+RestaurantNotificationObserver --> NotificationService : sends via
+DriverNotificationObserver --> NotificationService : sends via
 App ..> AuthenticationService : uses
 App ..> RestaurantCatalogService : uses
 App ..> OrderService : uses
+App ..> DeliveryService : uses
 
 @enduml

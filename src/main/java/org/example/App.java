@@ -4,14 +4,21 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Scanner;
 import org.example.Service.AuthenticationService;
+import org.example.Service.DeliveryService;
 import org.example.Service.OrderService;
 import org.example.Service.RestaurantCatalogService;
 import org.example.domain.DeliveryAddress;
+import org.example.domain.DeliveryDriver;
 import org.example.domain.MenuItem;
 import org.example.domain.Order;
 import org.example.domain.OrderItem;
 import org.example.domain.Restaurant;
 import org.example.domain.User;
+import org.example.notification.ConsoleNotificationService;
+import org.example.notification.NotificationService;
+import org.example.strategy.DriverSelectionStrategy;
+import org.example.strategy.FastestDriverStrategy;
+import org.example.strategy.NearestDriverStrategy;
 
 public class App {
     public static void main(String[] args) {
@@ -30,6 +37,11 @@ public class App {
                 ))
         );
 
+        List<DeliveryDriver> drivers = List.of(
+                new DeliveryDriver("Ali", 1.5, 25.0),
+                new DeliveryDriver("Sara", 3.0, 50.0)
+        );
+
         AuthenticationService authenticationService = new AuthenticationService(users);
         RestaurantCatalogService catalogService = new RestaurantCatalogService(restaurants);
 
@@ -45,7 +57,7 @@ public class App {
                 System.out.println("Login successful. Role: " + loggedInUser.getRole());
                 displayCatalog(catalogService);
                 if (User.CUSTOMER.equals(loggedInUser.getRole())) {
-                    placeOrderFromConsole(scanner, loggedInUser, catalogService);
+                    placeOrderFromConsole(scanner, loggedInUser, catalogService, drivers);
                 }
             } catch (IllegalArgumentException exception) {
                 System.out.println("Login failed: " + exception.getMessage());
@@ -71,7 +83,8 @@ public class App {
     private static void placeOrderFromConsole(
             Scanner scanner,
             User customer,
-            RestaurantCatalogService catalogService
+            RestaurantCatalogService catalogService,
+            List<DeliveryDriver> drivers
     ) {
         List<Restaurant> restaurants = catalogService.getOpenRestaurants();
         System.out.print("\nEnter restaurant number to order from (0 to skip): ");
@@ -106,7 +119,8 @@ public class App {
         System.out.print("Enter delivery zone (" + restaurant.getDeliveryZone() + "): ");
         String zone = scanner.nextLine();
 
-        OrderService orderService = new OrderService();
+        NotificationService notificationService = new ConsoleNotificationService();
+        OrderService orderService = new OrderService(notificationService);
         try {
             Order order = orderService.placeOrder(
                     customer,
@@ -120,7 +134,24 @@ public class App {
             if (scanner.nextLine().trim().equalsIgnoreCase("y")) {
                 orderService.cancelOrder(order);
                 System.out.println("Order status: " + order.getStatus());
+                return;
             }
+
+            orderService.startPreparing(order);
+            System.out.print("Select driver strategy (1 = Nearest, 2 = Fastest): ");
+            int strategyChoice = readNumber(scanner);
+            DriverSelectionStrategy strategy = (strategyChoice == 2)
+                    ? new FastestDriverStrategy()
+                    : new NearestDriverStrategy();
+
+            DeliveryService deliveryService = new DeliveryService(drivers, strategy, notificationService);
+            DeliveryDriver assignedDriver = deliveryService.assignDriver(order);
+            System.out.println("Assigned driver: " + assignedDriver.getName()
+                    + " (Status: " + assignedDriver.getStatus() + ")");
+
+            deliveryService.markOutForDelivery(order);
+            deliveryService.markDelivered(order);
+            System.out.println("Final order status: " + order.getStatus());
         } catch (IllegalArgumentException | IllegalStateException exception) {
             System.out.println("Could not complete order: " + exception.getMessage());
         }

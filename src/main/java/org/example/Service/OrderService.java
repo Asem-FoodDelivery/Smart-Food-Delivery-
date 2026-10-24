@@ -1,5 +1,6 @@
 package org.example.Service;
 
+import java.util.ArrayList;
 import java.util.List;
 import org.example.domain.DeliveryAddress;
 import org.example.domain.MenuItem;
@@ -7,14 +8,64 @@ import org.example.domain.Order;
 import org.example.domain.OrderItem;
 import org.example.domain.Restaurant;
 import org.example.domain.User;
+import org.example.notification.CustomerNotificationObserver;
+import org.example.notification.DriverNotificationObserver;
+import org.example.notification.NotificationService;
+import org.example.notification.OrderObserver;
+import org.example.notification.RestaurantNotificationObserver;
+import org.example.repository.InMemoryOrderRepository;
+import org.example.repository.OrderRepository;
 
 public class OrderService {
+    private final OrderRepository orderRepository;
+    private final List<OrderObserver> observers = new ArrayList<>();
+
+    public OrderService() {
+        this(new InMemoryOrderRepository());
+    }
+
+    public OrderService(OrderRepository orderRepository) {
+        if (orderRepository == null) {
+            throw new IllegalArgumentException("Order repository is required");
+        }
+        this.orderRepository = orderRepository;
+    }
+
+    public OrderService(NotificationService notificationService) {
+        this(new InMemoryOrderRepository(), notificationService);
+    }
+
+    public OrderService(OrderRepository orderRepository, NotificationService notificationService) {
+        this(orderRepository);
+        if (notificationService == null) {
+            throw new IllegalArgumentException("Notification service is required");
+        }
+        addObserver(new CustomerNotificationObserver(notificationService));
+        addObserver(new RestaurantNotificationObserver(notificationService));
+        addObserver(new DriverNotificationObserver(notificationService));
+    }
+
+    public void addObserver(OrderObserver observer) {
+        if (observer == null) {
+            throw new IllegalArgumentException("Observer is required");
+        }
+        observers.add(observer);
+    }
+
+    public void removeObserver(OrderObserver observer) {
+        observers.remove(observer);
+    }
+
+    public OrderRepository getOrderRepository() {
+        return orderRepository;
+    }
 
     public void cancelOrder(Order order) {
         if (order == null) {
             throw new IllegalArgumentException("Order is required");
         }
         order.markCancelled();
+        notifyObservers(order, OrderObserver.EVENT_STATUS_CHANGED);
     }
 
     public void startPreparing(Order order) {
@@ -22,6 +73,7 @@ public class OrderService {
             throw new IllegalArgumentException("Order is required");
         }
         order.markPreparing();
+        notifyObservers(order, OrderObserver.EVENT_STATUS_CHANGED);
     }
 
     public Order placeOrder(
@@ -75,6 +127,14 @@ public class OrderService {
             throw new IllegalArgumentException("Order total is below the minimum order value");
         }
 
+        orderRepository.save(order);
+        notifyObservers(order, OrderObserver.EVENT_STATUS_CHANGED);
         return order;
+    }
+
+    protected void notifyObservers(Order order, String eventType) {
+        for (OrderObserver observer : observers) {
+            observer.onOrderEvent(order, eventType);
+        }
     }
 }
