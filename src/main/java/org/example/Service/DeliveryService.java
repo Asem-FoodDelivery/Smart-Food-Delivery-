@@ -91,8 +91,11 @@ public class DeliveryService {
             throw new IllegalArgumentException("Driver is not eligible for this order");
         }
 
-        driver.markBusy();
+        // Validate and attach the driver before marking them busy. If the order
+        // is cancelled, delivered, or already assigned, a rejected assignment
+        // must not take the available driver out of circulation.
         order.assignDriver(driver);
+        driver.markBusy();
         driverRepository.save(driver);
         notifyObservers(order, OrderObserver.EVENT_DRIVER_ASSIGNED);
     }
