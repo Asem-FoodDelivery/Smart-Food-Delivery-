@@ -79,6 +79,9 @@ public class DeliveryDriver {
     }
 
     public void markAvailable() {
+        if (!BUSY.equals(status)) {
+            throw new IllegalStateException("Driver is not currently busy");
+        }
         this.status = AVAILABLE;
     }
 
