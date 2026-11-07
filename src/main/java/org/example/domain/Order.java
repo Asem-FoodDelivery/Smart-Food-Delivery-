@@ -167,6 +167,9 @@ public class Order {
         if (driver == null) {
             throw new IllegalArgumentException("Driver is required");
         }
+        if (assignedDriver != null) {
+            throw new IllegalStateException("Order already has an assigned driver");
+        }
         this.assignedDriver = driver;
     }
 
@@ -179,6 +182,9 @@ public class Order {
             throw new IllegalStateException(
                     "Invalid order status transition from " + this.status + " to " + nextStatus
             );
+        }
+        if (OUT_FOR_DELIVERY.equals(nextStatus) && assignedDriver == null) {
+            throw new IllegalStateException("Cannot dispatch an order without an assigned driver");
         }
         this.status = nextStatus;
         if (DELIVERED.equals(nextStatus) && assignedDriver != null) {

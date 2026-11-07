@@ -89,6 +89,19 @@ class OrderLifecycleTest {
     }
 
     @Test
+    void rejectsOutForDeliveryWithoutAnAssignedDriver() {
+        OrderService orderService = new OrderService();
+        Order order = placeOrder(orderService);
+        orderService.updateOrderStatus(order, Order.CONFIRMED);
+        orderService.updateOrderStatus(order, Order.PREPARING);
+        orderService.updateOrderStatus(order, Order.READY);
+
+        assertThrows(IllegalStateException.class,
+                () -> orderService.updateOrderStatus(order, Order.OUT_FOR_DELIVERY));
+        assertEquals(Order.READY, order.getStatus());
+    }
+
+    @Test
     void rejectsBackwardAndSkippedStateTransitions() {
         OrderService orderService = new OrderService();
         Order order = placeOrder(orderService);
@@ -106,6 +119,9 @@ class OrderLifecycleTest {
         OrderService orderService = new OrderService();
         CashPaymentService cashPaymentService = new CashPaymentService();
         Order order = placeOrder(orderService);
+        DeliveryDriver driver = new DeliveryDriver("Ali", 1.5, 30.0);
+        driver.markBusy();
+        order.assignDriver(driver);
 
         orderService.updateOrderStatus(order, Order.CONFIRMED);
         orderService.updateOrderStatus(order, Order.PREPARING);

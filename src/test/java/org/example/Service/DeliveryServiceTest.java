@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -85,6 +86,39 @@ class DeliveryServiceTest {
                 IllegalStateException.class,
                 () -> deliveryService.assignDriver(secondOrder, driver)
         );
+    }
+
+    @Test
+    void failedAssignmentToCancelledOrderDoesNotMakeDriverBusy() {
+        OrderService orderService = new OrderService();
+        Order order = createSampleOrder(orderService);
+        orderService.cancelOrder(order);
+
+        DeliveryDriver driver = new DeliveryDriver("Ali", 2.0, 30.0);
+        DeliveryService deliveryService = new DeliveryService(
+                List.of(driver), new NearestDriverStrategy()
+        );
+
+        assertThrows(IllegalStateException.class, () -> deliveryService.assignDriver(order, driver));
+        assertTrue(driver.isAvailable());
+        assertEquals(DeliveryDriver.AVAILABLE, driver.getStatus());
+        assertNull(order.getAssignedDriver());
+    }
+
+    @Test
+    void rejectsReassignmentWithoutMakingAnotherDriverBusy() {
+        OrderService orderService = new OrderService();
+        Order order = createSampleOrder(orderService);
+        DeliveryDriver first = new DeliveryDriver("Ali", 1.0, 30.0);
+        DeliveryDriver second = new DeliveryDriver("Sara", 2.0, 40.0);
+        DeliveryService deliveryService = new DeliveryService(
+                List.of(first, second), new NearestDriverStrategy()
+        );
+
+        deliveryService.assignDriver(order, first);
+        assertThrows(IllegalStateException.class, () -> deliveryService.assignDriver(order, second));
+        assertSame(first, order.getAssignedDriver());
+        assertTrue(second.isAvailable());
     }
 
     @Test
