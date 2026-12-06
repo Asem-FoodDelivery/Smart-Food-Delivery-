@@ -1,6 +1,9 @@
 package org.example;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Scanner;
@@ -10,14 +13,10 @@ import org.example.Service.OrderService;
 import org.example.Service.PricingService;
 import org.example.Service.RestaurantCatalogService;
 import org.example.Service.SystemTimeService;
-import org.example.domain.BicycleDriver;
-import org.example.domain.CarDriver;
 import org.example.domain.DeliveryAddress;
 import org.example.domain.DeliveryDriver;
-import org.example.domain.ElectricVehicleDriver;
 import org.example.domain.ExpressOrder;
 import org.example.domain.MenuItem;
-import org.example.domain.MotorcycleDriver;
 import org.example.domain.Order;
 import org.example.domain.OrderItem;
 import org.example.domain.Payment;
@@ -25,6 +24,8 @@ import org.example.domain.Restaurant;
 import org.example.domain.User;
 import org.example.notification.ConsoleNotificationService;
 import org.example.notification.NotificationService;
+import org.example.repository.FileDataLoader;
+import org.example.repository.FileOrderHistory;
 import org.example.strategy.DriverSelectionStrategy;
 import org.example.strategy.ExpressDeliveryPricingStrategy;
 import org.example.strategy.FastestDriverStrategy;
@@ -36,28 +37,15 @@ import org.example.strategy.PricingStrategy;
 import org.example.strategy.PromotionalPricingStrategy;
 
 public class App {
-    public static void main(String[] args) {
-        List<User> users = List.of(
-                new User("customer1", "demo123", User.CUSTOMER),
-                new User("manager1", "demo456", User.MANAGER)
-        );
+    public static void main(String[] args) throws IOException {
+        run(Path.of("data", "orders.csv"));
+    }
 
-        List<Restaurant> restaurants = List.of(
-                new Restaurant("Open Kitchen", true, List.of(
-                        new MenuItem("Chicken Sandwich", new BigDecimal("8.50"), true),
-                        new MenuItem("Beef Burger", new BigDecimal("10.00"), false)
-                )),
-                new Restaurant("Closed Cafe", false, List.of(
-                        new MenuItem("Cheese Pizza", new BigDecimal("9.00"), true)
-                ))
-        );
+    static void run(Path orderHistory) throws IOException {
+        List<User> users = FileDataLoader.loadUsers();
 
-        List<DeliveryDriver> drivers = List.of(
-                new BicycleDriver("Ali", 1.0),
-                new MotorcycleDriver("Sara", 2.5),
-                new CarDriver("Omar", 4.0),
-                new ElectricVehicleDriver("Lina", 2.0, 80.0)
-        );
+        List<Restaurant> restaurants = FileDataLoader.loadRestaurants();
+        List<DeliveryDriver> drivers = FileDataLoader.loadDrivers();
 
         AuthenticationService authenticationService = new AuthenticationService(users);
         RestaurantCatalogService catalogService = new RestaurantCatalogService(restaurants);
@@ -74,7 +62,7 @@ public class App {
                 System.out.println("Login successful. Role: " + loggedInUser.getRole());
                 displayCatalog(catalogService);
                 if (User.CUSTOMER.equals(loggedInUser.getRole())) {
-                    placeOrderFromConsole(scanner, loggedInUser, catalogService, drivers);
+                    placeOrderFromConsole(scanner, loggedInUser, catalogService, drivers, orderHistory);
                 }
             } catch (IllegalArgumentException exception) {
                 System.out.println("Login failed: " + exception.getMessage());
@@ -101,8 +89,9 @@ public class App {
             Scanner scanner,
             User customer,
             RestaurantCatalogService catalogService,
-            List<DeliveryDriver> drivers
-    ) {
+            List<DeliveryDriver> drivers,
+            Path orderHistory
+    ) throws IOException {
         List<Restaurant> restaurants = catalogService.getOpenRestaurants();
         System.out.print("\nEnter restaurant number to order from (0 to skip): ");
         int restaurantChoice = readNumber(scanner);
@@ -143,6 +132,7 @@ public class App {
 
         NotificationService notificationService = new ConsoleNotificationService();
         OrderService orderService = new OrderService(notificationService);
+        orderService.addObserver(new FileOrderHistory(orderHistory));
         DeliveryAddress address = new DeliveryAddress(street, zone, distanceKm);
         List<OrderItem> items = List.of(new OrderItem(availableItems.get(itemChoice - 1), quantity));
 
@@ -190,6 +180,8 @@ public class App {
             orderService.updateOrderStatus(order, Order.OUT_FOR_DELIVERY);
             orderService.updateOrderStatus(order, Order.DELIVERED);
             System.out.println("Final order status: " + order.getStatus());
+        } catch (UncheckedIOException exception) {
+            throw new IOException(exception.getMessage(), exception.getCause());
         } catch (IllegalArgumentException | IllegalStateException exception) {
             System.out.println("Could not complete order: " + exception.getMessage());
         }
