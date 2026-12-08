@@ -19,19 +19,29 @@ import org.example.domain.Restaurant;
 import org.example.domain.User;
 
 public class FileDataLoader {
+    private static final Path DATA_DIRECTORY = Path.of("data");
+
     private record RestaurantData(String name, boolean open, List<MenuItem> menu) {
     }
 
     public static List<User> loadUsers() throws IOException {
-        return read("users.csv", row -> {
+        return loadUsers(DATA_DIRECTORY);
+    }
+
+    static List<User> loadUsers(Path directory) throws IOException {
+        return read(directory.resolve("users.csv"), row -> {
             requireColumns(row, 3);
             return new User(row[0], row[1], row[2]);
         });
     }
 
     public static List<Restaurant> loadRestaurants() throws IOException {
+        return loadRestaurants(DATA_DIRECTORY);
+    }
+
+    static List<Restaurant> loadRestaurants(Path directory) throws IOException {
         Map<String, RestaurantData> byName = new LinkedHashMap<>();
-        List<RestaurantData> restaurants = read("restaurants.csv", row -> {
+        List<RestaurantData> restaurants = read(directory.resolve("restaurants.csv"), row -> {
             requireColumns(row, 2);
             RestaurantData restaurant = new RestaurantData(row[0], readBoolean(row[1]), new ArrayList<>());
             if (byName.putIfAbsent(restaurant.name(), restaurant) != null) {
@@ -40,7 +50,7 @@ public class FileDataLoader {
             return restaurant;
         });
 
-        read("menu.csv", row -> {
+        read(directory.resolve("menu.csv"), row -> {
             requireColumns(row, 4);
             RestaurantData restaurant = byName.get(row[0]);
             if (restaurant == null) {
@@ -57,7 +67,11 @@ public class FileDataLoader {
     }
 
     public static List<DeliveryDriver> loadDrivers() throws IOException {
-        return read("drivers.csv", row -> {
+        return loadDrivers(DATA_DIRECTORY);
+    }
+
+    static List<DeliveryDriver> loadDrivers(Path directory) throws IOException {
+        return read(directory.resolve("drivers.csv"), row -> {
             requireColumns(row, "ELECTRIC_VEHICLE".equals(row[0]) ? 4 : 3);
             double distance = Double.parseDouble(row[2]);
             return switch (row[0]) {
@@ -84,8 +98,7 @@ public class FileDataLoader {
         }
     }
 
-    private static <T> List<T> read(String filename, Function<String[], T> parse) throws IOException {
-        Path path = Path.of("data", filename);
+    private static <T> List<T> read(Path path, Function<String[], T> parse) throws IOException {
         List<String> lines = Files.readAllLines(path);
         List<T> records = new ArrayList<>();
         for (int index = 0; index < lines.size(); index++) {

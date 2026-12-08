@@ -2,7 +2,7 @@ name: Maven CI and SonarCloud
 
 on:
   push:
-    branches: ["master", "feature/**", "sp*/**"]
+    branches: ["master", "feature/**", "refactor/asem", "sp*/**"]
   pull_request:
     branches: ["master"]
 

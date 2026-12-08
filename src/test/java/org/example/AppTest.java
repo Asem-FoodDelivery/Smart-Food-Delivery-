@@ -3,8 +3,7 @@ package org.example;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.PrintStream;
+import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -45,6 +44,7 @@ class AppTest {
         assertTrue(output.contains("Login successful. Role: CUSTOMER"));
         assertTrue(output.contains("Order placed (EXPRESS). Status: PENDING"));
         assertTrue(output.contains("Payment status: PAID"));
+        assertTrue(output.contains("[Notification -> "));
         assertTrue(output.contains("Assigned driver: Ali (BICYCLE)"));
         assertTrue(output.contains("Final order status: DELIVERED"));
         var history = Files.readAllLines(historyFile());
@@ -82,17 +82,12 @@ class AppTest {
     }
 
     private String runAppWithInput(String input) throws IOException {
-        InputStream originalIn = System.in;
-        PrintStream originalOut = System.out;
         ByteArrayOutputStream capturedOut = new ByteArrayOutputStream();
-        try {
-            System.setIn(new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)));
-            System.setOut(new PrintStream(capturedOut, true, StandardCharsets.UTF_8));
-            App.run(historyFile());
-            return capturedOut.toString(StandardCharsets.UTF_8);
-        } finally {
-            System.setIn(originalIn);
-            System.setOut(originalOut);
+        try (ByteArrayInputStream inputStream = new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8));
+             PrintWriter output = new PrintWriter(capturedOut, true, StandardCharsets.UTF_8)) {
+            App.run(historyFile(), inputStream, output);
+            output.flush();
         }
+        return capturedOut.toString(StandardCharsets.UTF_8);
     }
 }
