@@ -108,8 +108,9 @@ class FileOrderHistoryTest {
         Files.writeString(csv, contents);
         FileOrderHistory history = new FileOrderHistory(csv);
 
+        Order order = order("Market Street");
         UncheckedIOException error = assertThrows(UncheckedIOException.class,
-                () -> history.onOrderEvent(order("Market Street"), EVENT_STATUS_CHANGED));
+                () -> history.onOrderEvent(order, EVENT_STATUS_CHANGED));
 
         assertTrue(error.getMessage().contains("Could not save order history"));
         assertEquals(contents, Files.readString(csv));
