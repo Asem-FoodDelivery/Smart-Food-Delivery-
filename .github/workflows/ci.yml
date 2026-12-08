@@ -1,10 +1,10 @@
-name: Maven CI
+name: Maven CI and SonarCloud
 
 on:
   push:
-    branches: [ "master", "sp*/**" ]
+    branches: ["master", "feature/**", "sp*/**"]
   pull_request:
-    branches: [ "master" ]
+    branches: ["master"]
 
 jobs:
   build:
@@ -12,6 +12,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -20,5 +22,8 @@ jobs:
           distribution: 'temurin'
           cache: maven
 
-      - name: Run Maven tests and JaCoCo report
-        run: mvn -B clean test
+      - name: Build and analyze
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: mvn -B clean verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
