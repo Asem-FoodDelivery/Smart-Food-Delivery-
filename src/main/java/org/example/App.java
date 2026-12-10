@@ -17,6 +17,7 @@ import org.example.Service.OrderService;
 import org.example.Service.PricingService;
 import org.example.Service.RestaurantCatalogService;
 import org.example.Service.SystemTimeService;
+import org.example.Service.TimeService;
 import org.example.domain.DeliveryAddress;
 import org.example.domain.DeliveryDriver;
 import org.example.domain.ExpressOrder;
@@ -42,6 +43,7 @@ import org.example.strategy.PromotionalPricingStrategy;
 
 public class App {
     private final PrintWriter output;
+    private final TimeService timeService = new SystemTimeService();
 
     private App(PrintWriter output) {
         this.output = output;
@@ -221,7 +223,7 @@ public class App {
         if (orderTypeChoice == 3) {
             prompt("Enter hours from now for scheduled delivery: ");
             int hoursAhead = readNumber(scanner);
-            LocalDateTime scheduledTime = LocalDateTime.now().plusHours(hoursAhead);
+            LocalDateTime scheduledTime = timeService.now().plusHours(hoursAhead);
             return orderService.placeScheduledOrder(customer, restaurant, address, items, scheduledTime);
         }
         return orderService.placeStandardOrder(customer, restaurant, address, items);
@@ -231,7 +233,7 @@ public class App {
         prompt("Select pricing (1 = Normal, 2 = Peak-Hour, 3 = Express, 4 = Promo 10% off): ");
         int choice = readNumber(scanner);
         if (choice == 2) {
-            return new PeakHourPricingStrategy(new SystemTimeService(), new BigDecimal("1.20"));
+            return new PeakHourPricingStrategy(timeService, new BigDecimal("1.20"));
         }
         if (choice == 3) {
             return new ExpressDeliveryPricingStrategy();

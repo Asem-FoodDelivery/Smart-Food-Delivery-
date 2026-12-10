@@ -9,6 +9,8 @@ import org.example.domain.OrderItem;
 import org.example.domain.Restaurant;
 import org.example.domain.User;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -97,6 +99,35 @@ class OrderServiceTest {
                         List.of(new OrderItem(sandwich, 1))
                 )
         );
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void rejectsMissingDeliveryZone(String zone) {
+        User customer = new User("customer1", "demo123", User.CUSTOMER);
+        MenuItem sandwich = new MenuItem("Chicken Sandwich", new BigDecimal("8.50"), true);
+        Restaurant restaurant = new Restaurant("Open Kitchen", true, List.of(sandwich));
+        DeliveryAddress address = new DeliveryAddress("12 Main Street", zone);
+        List<OrderItem> items = List.of(new OrderItem(sandwich, 1));
+
+        IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
+                () -> orderService.placeOrder(customer, restaurant, address, items));
+
+        assertEquals("A valid delivery address is required", failure.getMessage());
+    }
+
+    @Test
+    void rejectsMenuItemFromAnotherRestaurant() {
+        User customer = new User("customer1", "demo123", User.CUSTOMER);
+        MenuItem sandwich = new MenuItem("Chicken Sandwich", new BigDecimal("8.50"), true);
+        MenuItem pizza = new MenuItem("Cheese Pizza", new BigDecimal("9.00"), true);
+        Restaurant restaurant = new Restaurant("Open Kitchen", true, List.of(sandwich));
+        List<OrderItem> items = List.of(new OrderItem(pizza, 1));
+
+        IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
+                () -> orderService.placeOrder(customer, restaurant, validAddress, items));
+
+        assertEquals("Item does not belong to this restaurant", failure.getMessage());
     }
 
     @Test
