@@ -1,6 +1,10 @@
 package org.example;
 
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.PrintWriter;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.file.Path;
@@ -37,11 +41,26 @@ import org.example.strategy.PricingStrategy;
 import org.example.strategy.PromotionalPricingStrategy;
 
 public class App {
+    private final PrintWriter output;
+
+    private App(PrintWriter output) {
+        this.output = output;
+    }
+
     public static void main(String[] args) throws IOException {
         run(Path.of("data", "orders.csv"));
     }
 
     static void run(Path orderHistory) throws IOException {
+        PrintWriter output = new PrintWriter(new FileOutputStream(FileDescriptor.out), true);
+        run(orderHistory, System.in, output);
+    }
+
+    static void run(Path orderHistory, InputStream input, PrintWriter output) throws IOException {
+        new App(output).run(input, orderHistory);
+    }
+
+    private void run(InputStream input, Path orderHistory) throws IOException {
         List<User> users = FileDataLoader.loadUsers();
 
         List<Restaurant> restaurants = FileDataLoader.loadRestaurants();
@@ -50,42 +69,42 @@ public class App {
         AuthenticationService authenticationService = new AuthenticationService(users);
         RestaurantCatalogService catalogService = new RestaurantCatalogService(restaurants);
 
-        try (Scanner scanner = new Scanner(System.in)) {
-            System.out.println("Smart Food Delivery");
-            System.out.print("Username: ");
+        try (Scanner scanner = new Scanner(input)) {
+            output.println("Smart Food Delivery");
+            prompt("Username: ");
             String username = scanner.nextLine();
-            System.out.print("Password: ");
+            prompt("Password: ");
             String password = scanner.nextLine();
 
             try {
                 User loggedInUser = authenticationService.login(username, password);
-                System.out.println("Login successful. Role: " + loggedInUser.getRole());
+                output.println("Login successful. Role: " + loggedInUser.getRole());
                 displayCatalog(catalogService);
                 if (User.CUSTOMER.equals(loggedInUser.getRole())) {
                     placeOrderFromConsole(scanner, loggedInUser, catalogService, drivers, orderHistory);
                 }
             } catch (IllegalArgumentException exception) {
-                System.out.println("Login failed: " + exception.getMessage());
+                output.println("Login failed: " + exception.getMessage());
             }
         }
     }
 
-    private static void displayCatalog(RestaurantCatalogService catalogService) {
+    private void displayCatalog(RestaurantCatalogService catalogService) {
         List<Restaurant> openRestaurants = catalogService.getOpenRestaurants();
 
-        System.out.println("\nAvailable restaurants:");
+        output.println("\nAvailable restaurants:");
         for (int index = 0; index < openRestaurants.size(); index++) {
             Restaurant restaurant = openRestaurants.get(index);
-            System.out.println((index + 1) + ". " + restaurant.getName());
+            output.println((index + 1) + ". " + restaurant.getName());
 
             List<MenuItem> availableItems = catalogService.getAvailableMenuItems(restaurant);
             for (MenuItem item : availableItems) {
-                System.out.println("  " + item.getName() + " - $" + item.getPrice());
+                output.println("  " + item.getName() + " - $" + item.getPrice());
             }
         }
     }
 
-    private static void placeOrderFromConsole(
+    private void placeOrderFromConsole(
             Scanner scanner,
             User customer,
             RestaurantCatalogService catalogService,
@@ -93,44 +112,44 @@ public class App {
             Path orderHistory
     ) throws IOException {
         List<Restaurant> restaurants = catalogService.getOpenRestaurants();
-        System.out.print("\nEnter restaurant number to order from (0 to skip): ");
+        prompt("\nEnter restaurant number to order from (0 to skip): ");
         int restaurantChoice = readNumber(scanner);
         if (restaurantChoice == 0) {
             return;
         }
         if (restaurantChoice < 1 || restaurantChoice > restaurants.size()) {
-            System.out.println("Invalid restaurant choice.");
+            output.println("Invalid restaurant choice.");
             return;
         }
 
         Restaurant restaurant = restaurants.get(restaurantChoice - 1);
         List<MenuItem> availableItems = catalogService.getAvailableMenuItems(restaurant);
-        System.out.println("Available items at " + restaurant.getName() + ":");
+        output.println("Available items at " + restaurant.getName() + ":");
         for (int index = 0; index < availableItems.size(); index++) {
             MenuItem item = availableItems.get(index);
-            System.out.println((index + 1) + ". " + item.getName() + " - $" + item.getPrice());
+            output.println((index + 1) + ". " + item.getName() + " - $" + item.getPrice());
         }
 
-        System.out.print("Enter menu item number: ");
+        prompt("Enter menu item number: ");
         int itemChoice = readNumber(scanner);
         if (itemChoice < 1 || itemChoice > availableItems.size()) {
-            System.out.println("Invalid menu item choice.");
+            output.println("Invalid menu item choice.");
             return;
         }
 
-        System.out.print("Enter quantity: ");
+        prompt("Enter quantity: ");
         int quantity = readNumber(scanner);
-        System.out.print("Enter delivery street: ");
+        prompt("Enter delivery street: ");
         String street = scanner.nextLine();
-        System.out.print("Enter delivery zone (" + restaurant.getDeliveryZone() + "): ");
+        prompt("Enter delivery zone (" + restaurant.getDeliveryZone() + "): ");
         String zone = scanner.nextLine();
-        System.out.print("Enter delivery distance in km: ");
+        prompt("Enter delivery distance in km: ");
         double distanceKm = readDecimal(scanner);
 
-        System.out.print("Select order type (1 = Standard, 2 = Express, 3 = Scheduled): ");
+        prompt("Select order type (1 = Standard, 2 = Express, 3 = Scheduled): ");
         int orderTypeChoice = readNumber(scanner);
 
-        NotificationService notificationService = new ConsoleNotificationService();
+        NotificationService notificationService = new ConsoleNotificationService(output);
         OrderService orderService = new OrderService(notificationService);
         orderService.addObserver(new FileOrderHistory(orderHistory));
         DeliveryAddress address = new DeliveryAddress(street, zone, distanceKm);
@@ -138,35 +157,35 @@ public class App {
 
         try {
             Order order = createSelectedOrder(scanner, orderService, customer, restaurant, address, items, orderTypeChoice);
-            System.out.println("Order placed (" + order.getOrderType() + "). Status: " + order.getStatus());
+            output.println("Order placed (" + order.getOrderType() + "). Status: " + order.getStatus());
 
             PricingStrategy pricingStrategy = selectPricingStrategy(scanner);
             if (order instanceof ExpressOrder && pricingStrategy instanceof ExpressDeliveryPricingStrategy) {
-                System.out.println("Express fee is already included in express orders.");
+                output.println("Express fee is already included in express orders.");
                 pricingStrategy = new NormalPricingStrategy();
             }
             PricingService pricingService = new PricingService(pricingStrategy);
             pricingService.calculateFinalBill(order);
-            System.out.println(pricingService.formatBillSummary(order));
+            output.println(pricingService.formatBillSummary(order));
 
-            System.out.print("Cancel this pending order? (y/n): ");
+            prompt("Cancel this pending order? (y/n): ");
             if (scanner.nextLine().trim().equalsIgnoreCase("y")) {
                 orderService.cancelOrder(order);
-                System.out.println("Order status: " + order.getStatus());
+                output.println("Order status: " + order.getStatus());
                 return;
             }
 
-            System.out.print("Enter cash amount tendered ($" + order.getFinalBill() + " due): ");
+            prompt("Enter cash amount tendered ($" + order.getFinalBill() + " due): ");
             BigDecimal tendered = new BigDecimal(String.valueOf(readDecimal(scanner)));
             Payment payment = orderService.payOrder(order, Payment.CASH, tendered);
-            System.out.println("Payment status: " + payment.getStatus()
+            output.println("Payment status: " + payment.getStatus()
                     + " | Change: $" + payment.getChangeAmount());
 
             orderService.updateOrderStatus(order, Order.CONFIRMED);
             orderService.updateOrderStatus(order, Order.PREPARING);
             orderService.updateOrderStatus(order, Order.READY);
 
-            System.out.print("Select driver strategy (1 = Nearest, 2 = Fastest): ");
+            prompt("Select driver strategy (1 = Nearest, 2 = Fastest): ");
             int strategyChoice = readNumber(scanner);
             DriverSelectionStrategy driverStrategy = (strategyChoice == 2)
                     ? new FastestDriverStrategy()
@@ -174,20 +193,20 @@ public class App {
 
             DeliveryService deliveryService = new DeliveryService(drivers, driverStrategy, notificationService);
             DeliveryDriver assignedDriver = deliveryService.assignDriver(order);
-            System.out.println("Assigned driver: " + assignedDriver.getName()
+            output.println("Assigned driver: " + assignedDriver.getName()
                     + " (" + assignedDriver.getVehicleType() + ")");
 
             orderService.updateOrderStatus(order, Order.OUT_FOR_DELIVERY);
             orderService.updateOrderStatus(order, Order.DELIVERED);
-            System.out.println("Final order status: " + order.getStatus());
+            output.println("Final order status: " + order.getStatus());
         } catch (UncheckedIOException exception) {
             throw new IOException(exception.getMessage(), exception.getCause());
         } catch (IllegalArgumentException | IllegalStateException exception) {
-            System.out.println("Could not complete order: " + exception.getMessage());
+            output.println("Could not complete order: " + exception.getMessage());
         }
     }
 
-    private static Order createSelectedOrder(
+    private Order createSelectedOrder(
             Scanner scanner,
             OrderService orderService,
             User customer,
@@ -200,7 +219,7 @@ public class App {
             return orderService.placeExpressOrder(customer, restaurant, address, items);
         }
         if (orderTypeChoice == 3) {
-            System.out.print("Enter hours from now for scheduled delivery: ");
+            prompt("Enter hours from now for scheduled delivery: ");
             int hoursAhead = readNumber(scanner);
             LocalDateTime scheduledTime = LocalDateTime.now().plusHours(hoursAhead);
             return orderService.placeScheduledOrder(customer, restaurant, address, items, scheduledTime);
@@ -208,8 +227,8 @@ public class App {
         return orderService.placeStandardOrder(customer, restaurant, address, items);
     }
 
-    private static PricingStrategy selectPricingStrategy(Scanner scanner) {
-        System.out.print("Select pricing (1 = Normal, 2 = Peak-Hour, 3 = Express, 4 = Promo 10% off): ");
+    private PricingStrategy selectPricingStrategy(Scanner scanner) {
+        prompt("Select pricing (1 = Normal, 2 = Peak-Hour, 3 = Express, 4 = Promo 10% off): ");
         int choice = readNumber(scanner);
         if (choice == 2) {
             return new PeakHourPricingStrategy(new SystemTimeService(), new BigDecimal("1.20"));
@@ -221,6 +240,11 @@ public class App {
             return new PromotionalPricingStrategy(new PercentageDiscountStrategy(new BigDecimal("10")));
         }
         return new NormalPricingStrategy();
+    }
+
+    private void prompt(String message) {
+        output.print(message);
+        output.flush();
     }
 
     private static int readNumber(Scanner scanner) {

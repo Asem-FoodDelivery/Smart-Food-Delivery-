@@ -105,26 +105,26 @@ public final class FileOrderHistory implements OrderObserver {
                 throw new IOException("Unexpected orders CSV header");
             }
 
-            StringBuilder record = new StringBuilder();
+            StringBuilder csvRow = new StringBuilder();
             boolean insideQuotes = false;
             String line;
             while ((line = reader.readLine()) != null) {
-                if (record.length() > 0) {
-                    record.append('\n');
+                if (!csvRow.isEmpty()) {
+                    csvRow.append('\n');
                 } else if (line.isBlank()) {
                     continue;
                 }
-                record.append(line);
+                csvRow.append(line);
                 if (line.chars().filter(character -> character == '"').count() % 2 != 0) {
                     insideQuotes = !insideQuotes;
                 }
                 if (!insideQuotes) {
-                    int separator = record.indexOf(",");
+                    int separator = csvRow.indexOf(",");
                     if (separator <= 0) {
                         throw new IOException("Order row is missing its ID");
                     }
-                    rows.put(record.substring(0, separator), record.toString());
-                    record.setLength(0);
+                    rows.put(csvRow.substring(0, separator), csvRow.toString());
+                    csvRow.setLength(0);
                 }
             }
             if (insideQuotes) {
