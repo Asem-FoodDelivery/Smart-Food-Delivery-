@@ -3,8 +3,8 @@ package org.example.strategy;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
-import org.example.Service.SystemTimeService;
-import org.example.Service.TimeService;
+import org.example.service.SystemTimeService;
+import org.example.service.TimeService;
 
 public class PeakHourPricingStrategy implements PricingStrategy {
     private static final BigDecimal DEFAULT_SURGE_MULTIPLIER = new BigDecimal("1.20");
