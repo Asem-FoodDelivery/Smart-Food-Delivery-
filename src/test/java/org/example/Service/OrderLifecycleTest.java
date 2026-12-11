@@ -13,6 +13,8 @@ import org.example.domain.User;
 import org.example.notification.NotificationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -99,6 +101,29 @@ class OrderLifecycleTest {
         assertThrows(IllegalStateException.class,
                 () -> orderService.updateOrderStatus(order, Order.OUT_FOR_DELIVERY));
         assertEquals(Order.READY, order.getStatus());
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void rejectsMissingTargetStatus(String status) {
+        OrderService orderService = new OrderService();
+        Order order = placeOrder(orderService);
+
+        IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
+                () -> orderService.updateOrderStatus(order, status));
+
+        assertEquals("Target status is required", failure.getMessage());
+        assertEquals(Order.PENDING, order.getStatus());
+    }
+
+    @Test
+    void cancelledOrderCannotBeConfirmed() {
+        OrderService orderService = new OrderService();
+        Order order = placeOrder(orderService);
+        orderService.cancelOrder(order);
+
+        assertThrows(IllegalStateException.class, () -> orderService.updateOrderStatus(order, Order.CONFIRMED));
+        assertEquals(Order.CANCELLED, order.getStatus());
     }
 
     @Test
