@@ -1,5 +1,7 @@
 package org.example.service;
 
+import org.example.strategy.PricingStrategy;
+import org.example.strategy.DiscountStrategy;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -220,5 +222,113 @@ class PricingAndPaymentServiceTest {
 
         assertSame(expectedPayment, actual);
         verify(mockPaymentService).processPayment(order, Payment.CASH, new BigDecimal("15.00"));
+    }
+
+    @Test
+    void pricingServiceKeepsInjectedStrategiesAndRejectsMissingOnes() {
+        PricingStrategy express = new ExpressDeliveryPricingStrategy();
+        PricingService pricingService = new PricingService(express);
+
+        assertSame(express, pricingService.getPricingStrategy());
+        assertEquals(DistanceBasedDeliveryCostStrategy.class,
+                pricingService.getDeliveryCostStrategy().getClass());
+        assertThrows(IllegalArgumentException.class, () -> pricingService.setPricingStrategy(null));
+        assertThrows(IllegalArgumentException.class, () -> pricingService.setDeliveryCostStrategy(null));
+        assertThrows(IllegalArgumentException.class, () -> pricingService.calculateDeliveryFee(null));
+        assertThrows(IllegalArgumentException.class, () -> pricingService.formatDeliveryFee(null));
+        assertThrows(IllegalArgumentException.class, () -> pricingService.formatBillSummary(null));
+    }
+
+    @Test
+    void deliveryCostStrategyRejectsInvalidRatesAndMissingOrder() {
+        BigDecimal negative = new BigDecimal("-1");
+        BigDecimal valid = BigDecimal.ONE;
+        DistanceBasedDeliveryCostStrategy strategy = new DistanceBasedDeliveryCostStrategy();
+
+        assertThrows(IllegalArgumentException.class, () -> new DistanceBasedDeliveryCostStrategy(null, valid));
+        assertThrows(IllegalArgumentException.class, () -> new DistanceBasedDeliveryCostStrategy(negative, valid));
+        assertThrows(IllegalArgumentException.class, () -> new DistanceBasedDeliveryCostStrategy(valid, null));
+        assertThrows(IllegalArgumentException.class, () -> new DistanceBasedDeliveryCostStrategy(valid, negative));
+        assertThrows(IllegalArgumentException.class, () -> strategy.calculateDeliveryCost(null));
+    }
+
+    @Test
+    void pricingStrategiesRejectInvalidAmounts() {
+        PricingStrategy normal = new NormalPricingStrategy();
+        BigDecimal negative = new BigDecimal("-1");
+        BigDecimal valid = BigDecimal.ONE;
+
+        assertThrows(IllegalArgumentException.class, () -> normal.calculateFinalPrice(null, valid));
+        assertThrows(IllegalArgumentException.class, () -> normal.calculateFinalPrice(negative, valid));
+        assertThrows(IllegalArgumentException.class, () -> normal.calculateFinalPrice(valid, null));
+        assertThrows(IllegalArgumentException.class, () -> normal.calculateFinalPrice(valid, negative));
+    }
+
+    @Test
+    void expressAndPromotionalStrategiesRejectInvalidConfiguration() {
+        BigDecimal negative = new BigDecimal("-1");
+
+        assertThrows(IllegalArgumentException.class, () -> new ExpressDeliveryPricingStrategy(null));
+        assertThrows(IllegalArgumentException.class, () -> new ExpressDeliveryPricingStrategy(BigDecimal.ZERO));
+        assertThrows(IllegalArgumentException.class, () -> new ExpressDeliveryPricingStrategy(negative));
+        assertThrows(IllegalArgumentException.class, () -> new PromotionalPricingStrategy(null));
+
+        DiscountStrategy discount = new NoDiscountStrategy();
+        assertSame(discount, new PromotionalPricingStrategy(discount).getDiscountStrategy());
+    }
+
+    @Test
+    void discountStrategiesRejectInvalidValues() {
+        BigDecimal negative = new BigDecimal("-1");
+        BigDecimal overHundred = new BigDecimal("101");
+        DiscountStrategy fixed = new FixedAmountDiscountStrategy(BigDecimal.ONE);
+        DiscountStrategy percentage = new PercentageDiscountStrategy(BigDecimal.TEN);
+
+        assertThrows(IllegalArgumentException.class, () -> new FixedAmountDiscountStrategy(null));
+        assertThrows(IllegalArgumentException.class, () -> new FixedAmountDiscountStrategy(negative));
+        assertThrows(IllegalArgumentException.class, () -> new PercentageDiscountStrategy(null));
+        assertThrows(IllegalArgumentException.class, () -> new PercentageDiscountStrategy(negative));
+        assertThrows(IllegalArgumentException.class, () -> new PercentageDiscountStrategy(overHundred));
+        assertThrows(IllegalArgumentException.class, () -> fixed.calculateDiscount(null));
+        assertThrows(IllegalArgumentException.class, () -> fixed.calculateDiscount(negative));
+        assertThrows(IllegalArgumentException.class, () -> percentage.calculateDiscount(null));
+        assertThrows(IllegalArgumentException.class, () -> percentage.calculateDiscount(negative));
+    }
+
+    @Test
+    void peakHourPricingAppliesOnlyInsidePeakWindows() {
+        TimeService timeService = mock(TimeService.class);
+        PeakHourPricingStrategy strategy = new PeakHourPricingStrategy(timeService, new BigDecimal("2.00"));
+        int[] hours = {11, 12, 13, 14, 17, 18, 20, 21};
+        String[] expected = {"10.00", "20.00", "20.00", "10.00", "10.00", "20.00", "20.00", "10.00"};
+
+        for (int i = 0; i < hours.length; i++) {
+            when(timeService.now()).thenReturn(LocalDateTime.of(2026, 10, 24, hours[i], 0));
+            assertEquals(new BigDecimal(expected[i]),
+                    strategy.calculateFinalPrice(BigDecimal.TEN, BigDecimal.ZERO), "hour " + hours[i]);
+        }
+    }
+
+    @Test
+    void peakHourPricingRejectsInvalidMultiplier() {
+        BigDecimal belowOne = new BigDecimal("0.50");
+
+        assertThrows(IllegalArgumentException.class, () -> new PeakHourPricingStrategy((BigDecimal) null));
+        assertThrows(IllegalArgumentException.class, () -> new PeakHourPricingStrategy(belowOne));
+    }
+
+    @Test
+    void cashPaymentRejectsMissingOrderMethodAndAmount() {
+        Order order = createOrderAtDistance(2.0, 1);
+        CashPaymentService cashPaymentService = new CashPaymentService();
+        BigDecimal enough = new BigDecimal("50.00");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> cashPaymentService.processPayment(null, Payment.CASH, enough));
+        assertThrows(IllegalArgumentException.class,
+                () -> cashPaymentService.processPayment(order, null, enough));
+        assertThrows(IllegalArgumentException.class,
+                () -> cashPaymentService.processPayment(order, Payment.CASH, null));
+        assertEquals(Payment.FAILED, order.getPaymentStatus());
     }
 }

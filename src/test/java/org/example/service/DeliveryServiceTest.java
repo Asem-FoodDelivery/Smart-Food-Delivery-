@@ -1,5 +1,11 @@
 package org.example.service;
 
+import java.util.Arrays;
+import java.util.Optional;
+import org.example.domain.BicycleDriver;
+import org.example.notification.OrderObserver;
+import org.example.strategy.DriverSelectionStrategy;
+import static org.mockito.Mockito.never;
 import java.math.BigDecimal;
 import java.util.List;
 import org.example.domain.DeliveryAddress;
@@ -316,5 +322,115 @@ class DeliveryServiceTest {
 
         assertEquals(2, driverRepository.findAll().size());
         assertEquals(List.of(available), driverRepository.findAvailableDrivers());
+    }
+
+    @Test
+    void rejectsMissingConstructorArguments() {
+        DriverRepository repository = new InMemoryDriverRepository(List.of());
+        DriverSelectionStrategy strategy = new NearestDriverStrategy();
+        NotificationService noNotifications = null;
+
+        assertThrows(IllegalArgumentException.class,
+                () -> new DeliveryService((DriverRepository) null, strategy));
+        assertThrows(IllegalArgumentException.class,
+                () -> new DeliveryService(repository, null));
+        assertThrows(IllegalArgumentException.class,
+                () -> new DeliveryService(repository, strategy, noNotifications));
+    }
+
+    @Test
+    void rejectsMissingOrderDriverStrategyAndObserver() {
+        Order order = createSampleOrder(new OrderService());
+        DeliveryDriver driver = new DeliveryDriver("Ali", 1.0, 30.0);
+        DeliveryService deliveryService = new DeliveryService(List.of(driver), new NearestDriverStrategy());
+
+        assertThrows(IllegalArgumentException.class, () -> deliveryService.assignDriver(null, driver));
+        assertThrows(IllegalArgumentException.class, () -> deliveryService.assignDriver(order, null));
+        assertThrows(IllegalArgumentException.class, () -> deliveryService.assignDriver(null));
+        assertThrows(IllegalArgumentException.class, () -> deliveryService.markOutForDelivery(null));
+        assertThrows(IllegalArgumentException.class, () -> deliveryService.markDelivered(null));
+        assertThrows(IllegalArgumentException.class, () -> deliveryService.setSelectionStrategy(null));
+        assertThrows(IllegalArgumentException.class, () -> deliveryService.addObserver(null));
+    }
+
+    @Test
+    void rejectsDriverWhoCannotDeliverTheOrder() {
+        Order order = createSampleOrder(new OrderService());
+        DeliveryDriver bicycle = new BicycleDriver("BikeAli", 1.0, 18.0, 5.0, 1);
+        DeliveryService deliveryService = new DeliveryService(List.of(bicycle), new NearestDriverStrategy());
+
+        assertThrows(IllegalArgumentException.class, () -> deliveryService.assignDriver(order, bicycle));
+        assertTrue(bicycle.isAvailable());
+    }
+
+    @Test
+    void removedObserverIsNoLongerNotified() {
+        OrderObserver observer = mock(OrderObserver.class);
+        OrderService orderService = new OrderService();
+        Order first = createSampleOrder(orderService);
+        Order second = createSampleOrder(orderService);
+        DeliveryService deliveryService = new DeliveryService(
+                List.of(new DeliveryDriver("Ali", 1.0, 30.0), new DeliveryDriver("Sara", 2.0, 30.0)),
+                new NearestDriverStrategy());
+
+        deliveryService.addObserver(observer);
+        deliveryService.assignDriver(first);
+        deliveryService.removeObserver(observer);
+        deliveryService.assignDriver(second);
+
+        verify(observer).onOrderEvent(first, OrderObserver.EVENT_DRIVER_ASSIGNED);
+        verify(observer, never()).onOrderEvent(second, OrderObserver.EVENT_DRIVER_ASSIGNED);
+    }
+
+    @Test
+    void returnsTheCurrentSelectionStrategy() {
+        DriverSelectionStrategy strategy = new FastestDriverStrategy();
+        DeliveryService deliveryService = new DeliveryService(List.of(), strategy);
+
+        assertSame(strategy, deliveryService.getSelectionStrategy());
+    }
+
+    @Test
+    void selectionStrategiesReturnEmptyForMissingInput() {
+        Order order = createSampleOrder(new OrderService());
+
+        for (DriverSelectionStrategy strategy : List.of(new NearestDriverStrategy(), new FastestDriverStrategy())) {
+            assertEquals(Optional.empty(), strategy.selectDriver(null, order));
+            assertEquals(Optional.empty(), strategy.selectDriver(List.of(), null));
+        }
+    }
+
+    @Test
+    void selectionStrategiesSkipNullBusyAndIneligibleDrivers() {
+        Order order = createSampleOrder(new OrderService());
+        DeliveryDriver busy = new DeliveryDriver("Busy", DeliveryDriver.BUSY, 0.1, 90.0);
+        DeliveryDriver ineligible = new BicycleDriver("Bike", 0.1, 90.0, 5.0, 1);
+        DeliveryDriver valid = new DeliveryDriver("Ali", 3.0, 30.0);
+        List<DeliveryDriver> drivers = Arrays.asList(null, busy, ineligible, valid);
+
+        for (DriverSelectionStrategy strategy : List.of(new NearestDriverStrategy(), new FastestDriverStrategy())) {
+            assertEquals(Optional.of(valid), strategy.selectDriver(drivers, order));
+        }
+    }
+
+    @Test
+    void nearestDriverStrategyKeepsFirstDriverOnEqualDistance() {
+        Order order = createSampleOrder(new OrderService());
+        DeliveryDriver first = new DeliveryDriver("Ali", 2.0, 20.0);
+        DeliveryDriver second = new DeliveryDriver("Sara", 2.0, 40.0);
+
+        assertEquals(Optional.of(first),
+                new NearestDriverStrategy().selectDriver(List.of(first, second), order));
+    }
+
+    @Test
+    void fastestDriverStrategyBreaksEqualArrivalTimeBySpeed() {
+        Order order = createSampleOrder(new OrderService());
+        DeliveryDriver slower = new DeliveryDriver("Ali", 1.0, 20.0);
+        DeliveryDriver faster = new DeliveryDriver("Sara", 2.0, 40.0);
+        FastestDriverStrategy strategy = new FastestDriverStrategy();
+
+        assertEquals(Optional.of(faster), strategy.selectDriver(List.of(slower, faster), order));
+        assertEquals(Optional.of(faster), strategy.selectDriver(List.of(faster, slower), order));
     }
 }
