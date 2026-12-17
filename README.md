@@ -2,7 +2,7 @@
 
 Course project for Software Engineering (10636313), implemented in Java 17 with Maven.
 
-GitHub repository: https://github.com/Asem-15/Smart-Food-Delivery-
+GitHub repository: https://github.com/Asem-FoodDelivery/Smart-Food-Delivery-
 
 ## Project Scope
 
@@ -62,7 +62,7 @@ Open `target/site/jacoco/index.html` in a browser to view instruction, line, and
 javadoc -d target/site/apidocs -sourcepath src/main/java -subpackages org.example
 ```
 
-The generated documentation is at `target/site/apidocs/index.html`. `MenuItem` is documented completely, including its fields, constructor, and methods.
+The generated API documentation is available at `target/site/apidocs/index.html`.
 
 ## Driver Assignment Safety
 
