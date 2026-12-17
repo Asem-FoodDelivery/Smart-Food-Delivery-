@@ -3,7 +3,7 @@ package org.example.domain;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
-import org.example.Service.TimeService;
+import org.example.service.TimeService;
 
 public class Order {
     public static final String PENDING = "PENDING";

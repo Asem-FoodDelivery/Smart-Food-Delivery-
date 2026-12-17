@@ -265,7 +265,7 @@ package org.example.notification {
     }
 }
 
-package org.example.Service {
+package org.example.service {
     interface TimeService {
         +now(): LocalDateTime
     }

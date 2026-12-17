@@ -3,7 +3,7 @@ package org.example.domain;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
-import org.example.Service.TimeService;
+import org.example.service.TimeService;
 
 public class ExpressOrder extends Order {
     public static final BigDecimal DEFAULT_EXPRESS_FEE = new BigDecimal("5.00");

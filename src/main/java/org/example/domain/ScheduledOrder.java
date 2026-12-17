@@ -2,7 +2,7 @@ package org.example.domain;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import org.example.Service.TimeService;
+import org.example.service.TimeService;
 
 public class ScheduledOrder extends Order {
     private final LocalDateTime scheduledDeliveryTime;
