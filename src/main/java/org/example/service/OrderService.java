@@ -218,13 +218,7 @@ public class OrderService {
         if (!restaurant.isOpen()) {
             throw new IllegalArgumentException("Orders cannot be placed with a closed restaurant");
         }
-        if (deliveryAddress == null
-                || deliveryAddress.getStreet() == null
-                || deliveryAddress.getStreet().isBlank()
-                || deliveryAddress.getZone() == null
-                || deliveryAddress.getZone().isBlank()) {
-            throw new IllegalArgumentException("A valid delivery address is required");
-        }
+        validateDeliveryAddress(deliveryAddress);
         if (!restaurant.getDeliveryZone().equalsIgnoreCase(deliveryAddress.getZone().trim())) {
             throw new IllegalArgumentException("Restaurant is outside the delivery zone");
         }
@@ -233,20 +227,33 @@ public class OrderService {
         }
 
         for (OrderItem orderItem : items) {
-            if (orderItem == null) {
-                throw new IllegalArgumentException("Order item is required");
-            }
-            if (orderItem.getQuantity() <= 0) {
-                throw new IllegalArgumentException("Quantity must be greater than zero");
-            }
+            validateOrderItem(orderItem, restaurant);
+        }
+    }
 
-            MenuItem menuItem = orderItem.getMenuItem();
-            if (menuItem == null || !restaurant.getMenuItems().contains(menuItem)) {
-                throw new IllegalArgumentException("Item does not belong to this restaurant");
-            }
-            if (!menuItem.isAvailable()) {
-                throw new IllegalArgumentException("Unavailable items cannot be ordered");
-            }
+    private void validateDeliveryAddress(DeliveryAddress deliveryAddress) {
+        if (deliveryAddress == null
+                || deliveryAddress.getStreet() == null
+                || deliveryAddress.getStreet().isBlank()
+                || deliveryAddress.getZone() == null
+                || deliveryAddress.getZone().isBlank()) {
+            throw new IllegalArgumentException("A valid delivery address is required");
+        }
+    }
+
+    private void validateOrderItem(OrderItem orderItem, Restaurant restaurant) {
+        if (orderItem == null) {
+            throw new IllegalArgumentException("Order item is required");
+        }
+        if (orderItem.getQuantity() <= 0) {
+            throw new IllegalArgumentException("Quantity must be greater than zero");
+        }
+        MenuItem menuItem = orderItem.getMenuItem();
+        if (menuItem == null || !restaurant.getMenuItems().contains(menuItem)) {
+            throw new IllegalArgumentException("Item does not belong to this restaurant");
+        }
+        if (!menuItem.isAvailable()) {
+            throw new IllegalArgumentException("Unavailable items cannot be ordered");
         }
     }
 

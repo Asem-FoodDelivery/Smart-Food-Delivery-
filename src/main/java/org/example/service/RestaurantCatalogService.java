@@ -2,7 +2,6 @@ package org.example.service;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 import org.example.domain.MenuItem;
 import org.example.domain.Restaurant;
 
@@ -28,6 +27,6 @@ public class RestaurantCatalogService {
     public List<MenuItem> getAvailableMenuItems(Restaurant restaurant) {
         return restaurant.getMenuItems().stream()
                 .filter(MenuItem::isAvailable)
-                .collect(Collectors.toList());
+                .toList();
     }
 }
