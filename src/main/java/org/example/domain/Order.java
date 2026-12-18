@@ -52,6 +52,7 @@ public class Order {
     }
 
     public void validateOrderRules(TimeService timeService) {
+        // Standard orders have no additional rules.
     }
 
     public User getCustomer() {
